@@ -44,6 +44,7 @@ Tools are added to `devenv.nix`, never installed imperatively.
 - Git flow: feature branches off `develop`.
 - Conventional commits, subjects of at most 72 characters, no Claude attribution.
 - Never `--no-verify`. Never push; the operator pushes.
+- A release is `just release <version>`, and needs its section in `UPDATING.md`.
 
 ## Boundaries
 
