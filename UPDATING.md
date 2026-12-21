@@ -55,6 +55,12 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.2.1
+
+- **Changed:** an `option` with an empty value and a text has the empty value from the first draw. Before, it had its text as value until the second draw.
+- **Breaks:** nothing.
+- **In your code:** nothing to change.
+
 ### v0.2.0
 
 - **Changed:** the tags `b`, `svg` and `use`. The attributes `aria-label` and `aria-busy` on every tag, `aria-pressed` on `button`, and `role="group"`. The recipe can install into [other directories](README.md#use-it-in-a-project) than `src` and `tests`.

@@ -43,12 +43,16 @@ export class FakeElement extends FakeNode implements HostElement {
     super();
   }
 
+  /** An option keeps its value as an attribute, and without one its text is the value. */
   get value(): string {
-    return this.#value;
+    return this.tag === "option"
+      ? this.getAttribute("value") ?? this.text
+      : this.#value;
   }
 
   set value(value: string) {
-    this.#value = value;
+    if (this.tag === "option") this.setAttribute("value", value);
+    else this.#value = value;
     this.valueWrites++;
   }
 

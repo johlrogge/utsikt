@@ -92,9 +92,10 @@ export function renderer<A extends Tagged>(
       return;
     }
     const element = mounted as MountedElement<A>;
+    // Children first: an option without a value of its own has its text as value.
+    patchChildren(element, view.children);
     patchAttrs(element, view.attrs);
     patchEvents(element, view.on);
-    patchChildren(element, view.children);
   }
 
   function patchAttrs(
