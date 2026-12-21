@@ -1,0 +1,11 @@
+# devenv
+.devenv/
+.devenv.flake.nix
+.direnv/
+devenv.local.nix
+
+# agent worktrees
+.claude/worktrees/
+
+# personal Claude Code settings
+.claude/settings.local.json

@@ -1,0 +1,20 @@
+{
+  "enabledPlugins": {
+    "rust-analyzer-lsp@claude-plugins-official": false
+  },
+  "permissions": {
+    "allow": [
+      "Bash(just check)",
+      "Bash(just test:*)",
+      "Bash(just lint)",
+      "Bash(just fmt)",
+      "Bash(just issues:*)",
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)"
+    ],
+    "deny": [
+      "Bash(git push:*)"
+    ]
+  }
+}
