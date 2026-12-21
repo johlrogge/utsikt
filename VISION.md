@@ -1,7 +1,5 @@
 # Vision: utsikt
 
-> Draft, waiting for the operator's corrections.
-
 *utsikt* is Swedish for a view.
 
 ## The developer
@@ -46,6 +44,8 @@ Its maker first; it scratches our own itch. Ludwig's page uses it today, MDMA's 
 - JSX.
 
 ## Open points
+
+To decide when a page needs one of them.
 
 - A router: out, or later when a page needs one?
 - "Consistent UX": should utsikt come with a few small shared behaviours, such as menus and dialogs that handle focus and Esc, or only the means to write them?

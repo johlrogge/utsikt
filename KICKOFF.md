@@ -8,7 +8,7 @@ You are the coordinator of **utsikt**. It began as part of Ludwig's web page and
 
 - The repo is set up: devenv, recipes, agents and local issues. There is no code yet, so `just check`, `test` and `lint` fail until #1 (move the view layer here) is done.
 - The code is in `../ludwig/components/page/web`: `src/view.ts`, `src/reconcile.ts`, `src/app.ts`, and in `tests/` `dom.ts`, `reconcile_test.ts` and `app_test.ts`. It imports nothing from Ludwig's page.
-- If `VISION.md` is still marked as a draft, get it settled with the operator before building anything.
+- The operator approved `VISION.md` on 2026-12-21. Its open points can wait until a page needs them.
 
 ## First slices
 
