@@ -4,7 +4,16 @@ A tiny, typed view layer for web pages, in TypeScript. Views are plain data, dra
 
 ## A small page
 
-A list that you add lines to. The page has an element with the id `app`, and utsikt's files are next to this one.
+A list that you add lines to. The HTML has an element to draw in, and loads the compiled script as a module:
+
+```html
+<!DOCTYPE html>
+<title>Lines</title>
+<main id="app"></main>
+<script type="module" src="lines.js"></script>
+```
+
+This is `lines.ts`, with utsikt's files next to it. Each `.ts` file is compiled to a `.js` file on its own, without a bundler.
 
 ```ts
 import { start, type Step } from "./app.js";
@@ -30,6 +39,7 @@ function update(state: State, action: Action): Step<State, never> {
     case "typed":
       return { state: { ...state, draft: action.text }, effects: [] };
     case "added":
+      if (state.draft === "") return { state, effects: [] };
       return {
         state: { draft: "", lines: [...state.lines, state.draft] },
         effects: [],
@@ -50,7 +60,6 @@ function page({ draft, lines }: State): View<Action>[] {
     }),
     h("button", {
       type: "button",
-      disabled: draft === "",
       on: { click: { type: "added" } },
     }, "Add"),
     h("ul", {}, lines.map((line, i) => h("li", { key: i }, line))),
