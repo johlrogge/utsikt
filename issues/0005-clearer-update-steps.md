@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 ---
 
 # Clearer steps in UPDATING.md
