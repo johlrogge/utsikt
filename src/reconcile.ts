@@ -102,7 +102,8 @@ export function renderer<A extends Tagged>(
     attrs: Element<A>["attrs"],
   ): void {
     for (const name of Object.keys({ ...mounted.attrs, ...attrs })) {
-      writeAttr(mounted.node, name, attrs[name] ?? false);
+      const isNew = !(name in mounted.attrs);
+      writeAttr(mounted.node, name, attrs[name] ?? false, isNew);
     }
     mounted.attrs = attrs;
   }
@@ -163,15 +164,17 @@ function identityOf(view: View<Tagged>): string {
 }
 
 // Compares with the node, not with the previous view: what the user typed is on the node
-// only, and writing an equal value could move the cursor.
+// only, and writing an equal value could move the cursor. A new value is always written:
+// an option without one reads as empty only until it gets its text.
 function writeAttr(
   node: HostElement,
   name: string,
   value: string | number | boolean,
+  isNew: boolean,
 ): void {
   if (name === "value") {
     const field = node as HostElement & { value: string };
-    if (field.value !== value) field.value = String(value);
+    if (isNew || field.value !== value) field.value = String(value);
     return;
   }
   const wanted = value === false ? null : value === true ? "" : String(value);

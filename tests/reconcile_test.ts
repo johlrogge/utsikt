@@ -139,6 +139,12 @@ Deno.test("a value from the state replaces what is in the field", () => {
   assert.equal(root.all("textarea")[0]!.value, "two");
 });
 
+Deno.test("an option with an empty value has it from the first draw", () => {
+  const { root, render } = setup();
+  render([h("datalist", {}, h("option", { value: "" }, "None"))]);
+  assert.equal(root.all("option")[0]!.value, "");
+});
+
 Deno.test("one listener per event type, using the latest view", () => {
   const { root, actions, render } = setup();
   const button = (id: number) =>
