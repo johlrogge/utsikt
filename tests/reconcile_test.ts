@@ -1,0 +1,164 @@
+import assert from "node:assert/strict";
+import { renderer } from "../src/reconcile.ts";
+import { type View, viewsOf } from "../src/view.ts";
+import { FakeDocument } from "./dom.ts";
+
+type Action = { type: "pressed"; id: number } | { type: "typed"; text: string };
+const h = viewsOf<Action>();
+
+function setup() {
+  const doc = new FakeDocument();
+  const root = doc.createElement("main");
+  const actions: Action[] = [];
+  const render = renderer<Action>(root, doc, (action) => actions.push(action));
+  return { doc, root, actions, render };
+}
+
+const field = (key: string, value = ""): View<Action> =>
+  h("li", { key }, h("textarea", { name: key, value }));
+
+const fields = (keys: string): View<Action>[] => [...keys].map((k) => field(k));
+
+Deno.test("h gives plain data, with nested lists flattened and null left out", () => {
+  assert.deepEqual(
+    h("ul", { class: "x" }, [h("li", { key: 1 }, "a")], null, "b"),
+    {
+      tag: "ul",
+      key: undefined,
+      attrs: { class: "x" },
+      on: {},
+      children: [
+        { tag: "li", key: 1, attrs: {}, on: {}, children: ["a"] },
+        "b",
+      ],
+    },
+  );
+});
+
+Deno.test("a changed view keeps its nodes", () => {
+  const { root, render } = setup();
+  render([h("p", { class: "a" }, "one")]);
+  const [p] = root.all("p");
+  const text = p!.children[0];
+  render([h("p", { class: "b" }, "two")]);
+  assert.equal(root.all("p")[0], p);
+  assert.equal(p!.children[0], text);
+  assert.equal(p!.getAttribute("class"), "b");
+  assert.equal(root.text, "two");
+});
+
+Deno.test("keyed nodes follow their key through every order, insert and remove", () => {
+  const orders = ["abc", "cab", "cba", "xbya", "b", "", "ab", "bca", "acb"];
+  for (const from of orders) {
+    for (const to of orders) {
+      const { root, render } = setup();
+      render(fields(from));
+      const before = new Map(root.all("textarea").map((n) => [n.name, n]));
+      render(fields(to));
+      const after = root.all("textarea");
+      assert.equal(after.map((n) => n.name).join(""), to, `${from} to ${to}`);
+      for (const node of after) {
+        assert.equal(node, before.get(node.name) ?? node, `${from} to ${to}`);
+      }
+    }
+  }
+});
+
+Deno.test("focus and typed text survive any reorder around the field", () => {
+  const orders = ["abc", "cab", "cba", "bca", "xbya", "yxb", "bxy", "b"];
+  for (const from of orders) {
+    for (const to of orders) {
+      const { doc, root, render } = setup();
+      render(fields(from));
+      const typed = root.all("textarea").find((n) => n.name === "b")!;
+      typed.type("half an ans");
+      const writes = typed.valueWrites;
+      render([...to].map((k) => field(k, k === "b" ? "half an ans" : "")));
+      const order = root.all("textarea").map((n) => n.name).join("");
+      assert.equal(order, to, `${from} to ${to}`);
+      assert.equal(doc.activeElement, typed, `${from} to ${to}`);
+      assert.equal(typed.value, "half an ans");
+      assert.equal(typed.valueWrites, writes, "a write could move the cursor");
+    }
+  }
+});
+
+Deno.test("a view that already matches moves nothing", () => {
+  const { root, render } = setup();
+  render(fields("abc"));
+  root.insertBefore = () => assert.fail("moved a node");
+  render(fields("abc"));
+  render(fields("ac"));
+});
+
+Deno.test("attributes are set, changed and removed", () => {
+  const { root, render } = setup();
+  const button = (disabled: boolean, id?: string) =>
+    h("button", { type: "button", disabled, ...(id ? { id } : {}) });
+  render([button(true, "x")]);
+  const [node] = root.all("button");
+  assert.deepEqual([...node!.attributes], [
+    ["type", "button"],
+    ["disabled", ""],
+    ["id", "x"],
+  ]);
+  render([button(false)]);
+  assert.deepEqual([...node!.attributes], [["type", "button"]]);
+});
+
+Deno.test("a data attribute reaches the node", () => {
+  const { root, render } = setup();
+  render([h("div", { "data-state": "open" })]);
+  assert.equal(root.all("div")[0]!.getAttribute("data-state"), "open");
+});
+
+Deno.test("a value from the state replaces what is in the field", () => {
+  const { root, render } = setup();
+  render([field("a", "one")]);
+  render([field("a", "two")]);
+  assert.equal(root.all("textarea")[0]!.value, "two");
+});
+
+Deno.test("one listener per event type, using the latest view", () => {
+  const { root, actions, render } = setup();
+  const button = (id: number) =>
+    h("button", { type: "button", on: { click: { type: "pressed", id } } });
+  render([button(1)]);
+  render([button(2)]);
+  const [node] = root.all("button");
+  assert.equal(node!.listeners.length, 1);
+  node!.fire("click");
+  render([h("button", { type: "button" })]);
+  node!.fire("click");
+  assert.deepEqual(actions, [{ type: "pressed", id: 2 }]);
+});
+
+Deno.test("a function turns the event into an action, or into nothing", () => {
+  const { root, actions, render } = setup();
+  render([h("textarea", {
+    name: "a",
+    value: "",
+    on: {
+      input: (e) => ({ type: "typed", text: e.currentTarget.value }),
+      keydown: () => null,
+    },
+  })]);
+  const [node] = root.all("textarea");
+  node!.type("hi");
+  node!.fire("keydown");
+  assert.deepEqual(actions, [{ type: "typed", text: "hi" }]);
+});
+
+// Checked by `deno check`: each line stops compiling if the types get looser.
+export function typedPerTag(): void {
+  // @ts-expect-error a paragraph has no value
+  h("p", { value: "x" });
+  // @ts-expect-error a button has no input event
+  h("button", { type: "button", on: { input: { type: "pressed", id: 1 } } });
+  // @ts-expect-error not one of the actions
+  h("button", { type: "button", on: { click: { type: "other" } } });
+  // @ts-expect-error a data attribute is a string
+  h("p", { "data-count": 1 });
+  // @ts-expect-error not a tag in use
+  h("blink", {});
+}
