@@ -33,6 +33,9 @@ interface Tags {
   span: Plain;
   ul: Plain;
   li: Plain;
+  /** The browser opens and closes it, and tells with `toggle`. */
+  details: { attrs: { open: boolean }; events: "toggle" };
+  summary: Plain;
   label: { attrs: { for: string }; events: never };
   a: { attrs: { href: string; target?: "_blank" }; events: never };
   img: {

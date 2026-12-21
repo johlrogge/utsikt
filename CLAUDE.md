@@ -13,6 +13,7 @@ The operator is Joakim. Leave his name out of `VISION.md`.
 - No npm, no bundler, nothing on the server, no big component collection.
 - No JSX, and no templates in strings. Views are plain data from typed functions.
 - Sources import `./x.js`, which deno resolves to `x.ts`, so the same specifier works in the browser. Projects compile file by file with esbuild.
+- A project gets utsikt by copying `src/*.ts` and `tests/dom.ts` at a tag, with `just install`, and commits the copy. So `src` stays flat.
 - Prior art and earlier decisions: `../modular-digital-music-array/docs/adr/068-console-ui-in-typescript-with-a-data-driven-view-layer.md`.
 
 ## Layout
