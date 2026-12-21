@@ -113,15 +113,16 @@ Deno.test("a data attribute reaches the node", () => {
 });
 
 Deno.test("an icon is SVG, and the tags beside it are like the root", () => {
-  const { root, render } = setup();
-  render([
+  const { doc } = setup();
+  const root = doc.createElementNS("urn:root", "main");
+  renderer<Action>(root, doc, () => {})([
     h("svg", {}, h("use", { href: "#play" })),
     h("button", { type: "button" }),
   ]);
   const namespace = (tag: string) => root.all(tag)[0]!.namespaceURI;
   assert.equal(namespace("svg"), "http://www.w3.org/2000/svg");
   assert.equal(namespace("use"), "http://www.w3.org/2000/svg");
-  assert.equal(namespace("button"), root.namespaceURI);
+  assert.equal(namespace("button"), "urn:root");
   assert.equal(root.all("use")[0]!.getAttribute("href"), "#play");
 });
 

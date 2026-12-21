@@ -18,8 +18,8 @@ The newest version is what this prints: `git -C <utsikt> tag --sort=-v:refname |
 
 1. Read [the section of every release](#releases) after the project's version, up to the new one.
 2. Start a branch from a clean tree: `git switch -c update-utsikt`. If the project names its branches in its own way, do that instead. If you are on a feature branch for this work already, stay on it, but the tree must be clean.
-3. Look for local edits, which the update would remove without a word: install the version the project already has, and read `git diff`. Only line 1 of a copy may differ. It does that without any local edit when the recipe is newer than the copies, since the recipe writes that line. Then put the files back with `git restore <dir>/src <dir>/tests`. If there was an edit, stop, and [ask for the change](#ask-for-a-change) in utsikt first.
-4. Install the new version, here v0.2.0 in `web`: `just --justfile <utsikt>/justfile install v0.2.0 web`. It ends with a line like `install: utsikt v0.2.0 is in /home/me/project/web`. Copies that the new version no longer has are removed.
+3. Look for local edits, which the update would remove without a word: install the version the project already has, and read `git status --short` and `git diff`. A new file means that you named the wrong directories: remove the new files and start this step again. Only line 1 of a copy may differ. It does that without any local edit when the recipe is newer than the copies, since the recipe writes that line. Then put the files back with `git restore <dir>/src <dir>/tests`. If there was an edit, stop, and [ask for the change](#ask-for-a-change) in utsikt first.
+4. Install the new version, here v0.2.0 in `web`: `just --justfile <utsikt>/justfile install v0.2.0 web`, with the two other directories after `web` if the project has them. It ends with a line like `install: utsikt v0.2.0 is in /home/me/project/web`. Copies that the new version no longer has are removed.
 5. Stage the install before you change anything else: `git add -A <dir>/src <dir>/tests`.
 6. Make the code changes that the release sections ask for, and [check the project](#check).
 7. When the checks pass, commit the install on its own: `git commit -m "chore: update utsikt to v0.2.0"`. Commit your code changes after it.
@@ -42,42 +42,7 @@ It stops before it changes anything. Never get past a refusal by editing, adding
 
 Run the project's type check, tests and lint, and its build. Then open the page in a browser, type in a field, put the cursor in the middle of the text, and make the page redraw from outside the field, for example with news from the server. Typing redraws too, but that doesn't count. The text, the cursor and the focus must still be there.
 
-Without a screen, headless chromium can check it. Save this as `check.html`, served from the same origin as the page, and don't commit it. Change `index.html`, `input` and `button` to the page, a field on it, and something whose click redraws the page but leaves the field alone. A click from a script doesn't move the focus.
-
-```html
-<!DOCTYPE html>
-<iframe src="index.html"></iframe>
-<script type="module">
-  const wait = () => new Promise((done) => setTimeout(done, 500));
-  const frame = document.querySelector("iframe");
-  const find = (selector) => frame.contentDocument.querySelector(selector);
-  while (!find("input")) await wait();
-  const field = find("input");
-  field.focus();
-  frame.contentDocument.execCommand("insertText", false, "abcd");
-  field.setSelectionRange(2, 2);
-  await wait();
-  const before = find("body").innerHTML;
-  find("button").click(); // the redraw, from outside the field
-  await wait();
-  console.log("result", JSON.stringify({
-    redrawn: find("body").innerHTML !== before,
-    focused: frame.contentDocument.activeElement === field,
-    text: field.value,
-    cursor: field.selectionStart,
-  }));
-</script>
-```
-
-Then run this, with the address that the project serves it at. `timeout` stops the browser:
-
-```sh
-profile=$(mktemp -d)
-timeout 15 chromium --headless --user-data-dir="$profile" --enable-logging=stderr http://127.0.0.1:8000/check.html 2>&1 | grep CONSOLE
-rm -rf "$profile"
-```
-
-It must print `result {"redrawn":true,"focused":true,"text":"abcd","cursor":2}`, for a field that was empty. Anything else, or no result, is a failed check.
+Without a screen, do the same in headless chromium through its DevTools protocol: open the page itself, not in a frame, since a page may forbid that, and compare the field's text, its cursor and `document.activeElement` before and after the redraw. If you can't run this check, the update hasn't failed: tell the operator that the page is not checked in a browser.
 
 ## Go back
 
@@ -94,14 +59,7 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 - **Changed:** the tags `b`, `svg` and `use`. The attributes `aria-label` and `aria-busy` on every tag, `aria-pressed` on `button`, and `role="group"`. The recipe can install into [other directories](README.md#use-it-in-a-project) than `src` and `tests`.
 - **Breaks:** only a project with its own `HostDocument` or `HostElement`, such as an in-memory DOM of its own. `createElementNS` replaces `createElement`, and elements have `namespaceURI`. `tests/dom.ts` has both.
-- **In your code:** nothing to change, unless you have your own host types:
-
-```ts
-createElement(tag: string) { return new MyElement(tag); } // before
-createElementNS(namespace: string | null, tag: string) { // after
-  return new MyElement(tag, namespace); // which keeps it as namespaceURI
-}
-```
+- **In your code:** nothing to change.
 
 A button with an icon, that is pressed or not. The aria states are text, `"true"` or `"false"`. The page's HTML has the icon as a `<symbol id="star">`, and its CSS gives the `svg` a size:
 
