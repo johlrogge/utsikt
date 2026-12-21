@@ -22,7 +22,7 @@ export interface Element<A extends Tagged> {
 export type View<A extends Tagged> = Element<A> | string;
 
 /** The tags in use, with the attributes and events each one takes. */
-interface Tags {
+interface Tags extends SvgTags {
   div: Plain;
   header: Plain;
   section: Plain;
@@ -31,6 +31,7 @@ interface Tags {
   h2: Plain;
   p: Plain;
   span: Plain;
+  b: Plain;
   ul: Plain;
   li: Plain;
   /** The browser opens and closes it, and tells with `toggle`. */
@@ -60,9 +61,20 @@ interface Tags {
     events: "input" | "keydown";
   };
   button: {
-    attrs: { type: "button"; disabled?: boolean };
+    attrs: {
+      type: "button";
+      disabled?: boolean;
+      "aria-pressed"?: AriaState;
+    };
     events: "click";
   };
+}
+
+/** The tags in use that are SVG, for icons. */
+export interface SvgTags {
+  svg: Plain;
+  /** Draws the symbol that `href` points to. */
+  use: { attrs: { href: string }; events: never };
 }
 
 interface Plain {
@@ -70,22 +82,31 @@ interface Plain {
   events: never;
 }
 
+/** Text, since boolean `false` removes an attribute and "false" must be written out. */
+type AriaState = `${boolean}`;
+
 interface CommonAttrs {
   /** Identity among siblings: the node follows its key when the order changes. */
   key?: Key;
   id?: string;
   class?: string;
-  role?: "alert" | "status";
+  role?: "alert" | "status" | "group";
+  "aria-label"?: string;
   "aria-labelledby"?: string;
   "aria-describedby"?: string;
+  "aria-busy"?: AriaState;
   [data: `data-${string}`]: string;
 }
 
 export type Tag = keyof Tags;
 
+type NodeOf =
+  & HTMLElementTagNameMap
+  & Pick<SVGElementTagNameMap, keyof SvgTags>;
+
 export type EventOn<T extends Tag, E extends Tags[T]["events"]> =
   & HTMLElementEventMap[E]
-  & { readonly currentTarget: HTMLElementTagNameMap[T] };
+  & { readonly currentTarget: NodeOf[T] };
 
 export type Attrs<T extends Tag, A extends Tagged> =
   & CommonAttrs

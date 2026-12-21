@@ -35,7 +35,11 @@ export class FakeElement extends FakeNode implements HostElement {
   valueWrites = 0;
   #value = "";
 
-  constructor(readonly doc: FakeDocument, readonly tag: string) {
+  constructor(
+    readonly doc: FakeDocument,
+    readonly tag: string,
+    readonly namespaceURI: string | null = "http://www.w3.org/1999/xhtml",
+  ) {
     super();
   }
 
@@ -124,6 +128,10 @@ export class FakeDocument implements HostDocument {
 
   createElement(tag: string): FakeElement {
     return new FakeElement(this, tag);
+  }
+
+  createElementNS(namespace: string | null, tag: string): FakeElement {
+    return new FakeElement(this, tag, namespace);
   }
 
   createTextNode(data: string): FakeText {
