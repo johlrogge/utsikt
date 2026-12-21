@@ -80,19 +80,14 @@ release version:
     develop=$(git rev-parse HEAD)
     just check && just test && just lint || die "the checks failed"
 
-    # Until the tag is made, any exit puts master back.
-    tmp=$(mktemp -d)
-    undo() {
-      git worktree remove --force "$tmp" 2>/dev/null || rm -rf -- "$tmp"
-      git update-ref refs/heads/master "$master"
-      echo "release: failed, master is unchanged" >&2
+    # The checks ran on develop, so the release must have exactly its files.
+    tree=$(git merge-tree --write-tree "$master" "$develop") || die "master and develop conflict"
+    [ "$tree" = "$(git rev-parse "$develop^{tree}")" ] || die "master has changes that develop lacks"
+    commit=$(git commit-tree "$tree" -p "$master" -p "$develop" -m "chore: release $version")
+    git branch --quiet -f master "$commit"
+    git tag -a -m "utsikt $version" "$version" "$commit" || {
+      git branch --quiet -f master "$master"
+      die "no tag was made, and master is put back"
     }
-    trap undo EXIT
-    git worktree add --quiet "$tmp" master
-    git -C "$tmp" merge --quiet --no-ff -m "chore: release $version" "$develop"
-    git -C "$tmp" diff --quiet "$develop" HEAD || die "master has changes that develop lacks"
-    git -C "$tmp" tag -a -m "utsikt $version" "$version"
-    trap - EXIT
-    git worktree remove --force "$tmp"
     echo "release: $version is $(git rev-parse "$version^{commit}")"
     echo "release: nothing is pushed; the operator pushes master, develop and $version"

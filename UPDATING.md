@@ -16,10 +16,11 @@ web/src/app.ts:1:// Copied from utsikt v0.1.0. Change it there, not here.
 
 1. Read [the section of every release](#releases) after the project's version, up to the new one.
 2. Start a branch from a clean tree: `git switch -c update-utsikt`.
-3. Install, here v0.1.1 in `web`: `just --justfile <utsikt>/justfile install v0.1.1 web`. It ends with a line like `install: utsikt v0.1.1 is in /home/me/project/web`. Copies that the new version no longer has are removed.
-4. Stage the install before you change anything else: `git add -A web/src web/tests`.
-5. Make the code changes that the release sections ask for, and [check the project](#check).
-6. When the checks pass, commit the install on its own: `git commit -m "chore: update utsikt to v0.1.1"`. Commit your code changes after it.
+3. Look for local edits, which the update would remove without a word: install the version the project already has, and read `git diff`. Only line 1 of a copy may differ. Then put the files back with `git restore web/src web/tests`. If there was an edit, stop, and [ask for the change](#ask-for-a-change) in utsikt first.
+4. Install the new version, here v0.1.1 in `web`: `just --justfile <utsikt>/justfile install v0.1.1 web`. It ends with a line like `install: utsikt v0.1.1 is in /home/me/project/web`. Copies that the new version no longer has are removed.
+5. Stage the install before you change anything else: `git add -A web/src web/tests`.
+6. Make the code changes that the release sections ask for, and [check the project](#check).
+7. When the checks pass, commit the install on its own: `git commit -m "chore: update utsikt to v0.1.1"`. Commit your code changes after it.
 
 ## When install refuses
 
@@ -32,9 +33,7 @@ It stops before it changes anything. Never get past a refusal by editing, adding
 | `install: no tag v9.9.9` | Compare with `git -C <utsikt> tag`. If a release is missing there, ask the operator to update the clone. |
 | `install: src is not a plain directory` | `<dir>/src` or `<dir>/tests` is a file or a link. Ask the operator; the files need real directories. |
 | `install: src/view.ts exists and is not utsikt's` | An unmarked file has the name of one of utsikt's. If it is the project's own, rename it. If it is an old copy of utsikt, see [v0.1.0](#v010). |
-| `install: src/view.ts has uncommitted changes` | See what they are with `git diff HEAD`. If they are an install, commit it. If they are an edit, ask for the change in utsikt, as below, and restore the file with the operator's OK. |
-
-To find edits that were committed, install the version the project already has, on a clean tree. Apart from line 1, what `git diff` shows is a local edit, and updating would remove it.
+| `install: src/view.ts has uncommitted changes` | See what they are with `git diff HEAD`. If they are an install that you have checked, commit it. If they are an edit, [ask for the change](#ask-for-a-change) in utsikt, and restore the file with the operator's OK. If the diff is empty, the copy was never committed: commit it first, with `git add -f` if git ignores it. |
 
 ## Check
 
@@ -42,7 +41,8 @@ Run the project's type check, tests and lint, and its build. Then open the page 
 
 ## Go back
 
-Revert the commits of the update with `git revert <commit>`, or install the older version in the same way. Then check again.
+- **Before the commit**, when the checks fail and you can't fix it: `git restore --source=HEAD --staged --worktree web/src web/tests`. It also undoes your own changes in those directories. Undo the ones you made elsewhere too.
+- **After the commit:** `git revert <commit>` for each commit of the update, newest first, or install the older version in the same way. Then check again.
 
 ## Ask for a change
 

@@ -91,6 +91,7 @@ The first time, the project also needs:
 
 - **For deno:** the `compilerOptions`, `unstable` and `lint` settings from utsikt's `deno.json`. They let `./view.js` find `view.ts`, and give the types of the DOM.
 - **For the browser:** a step that compiles each file, such as `esbuild src/*.ts --outdir=<served directory>`.
+- **For the next update:** a line in its `CLAUDE.md` or `README.md` that says where `<utsikt>` is. The copies point to `UPDATING.md` there, but can't know the path.
 
 After that, [UPDATING.md](UPDATING.md) tells how to update the copy, find local edits in it and go back, and what each release changes.
 
