@@ -1,5 +1,5 @@
 ---
-status: open
+status: doing
 ---
 
 # Let a project take utsikt into use

@@ -22,3 +22,45 @@ fmt:
 # List local issues; `just issues --all` includes done ones
 issues *args:
     @ludwig issues {{args}}
+
+# Copy utsikt at a tag into a project's src and tests: `install v0.1.0 web`
+[no-cd]
+install version dir:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    shopt -s nullglob
+    version={{quote(version)}}
+    mark="// Copied from utsikt "
+    die() { echo "install: $*" >&2; exit 1; }
+    there() { [ -e "$1" ] || [ -L "$1" ]; }
+    marked() { [[ -f "$1" && "$(head -n 1 -- "$1")" == "$mark"* ]]; }
+    cd -- {{quote(dir)}}
+    [ "$(git rev-parse --is-inside-work-tree)" = true ] || die "not in a git work tree"
+
+    # The new files, from the tag, are made ready outside the project.
+    new=$(mktemp -d)
+    trap 'rm -rf -- "$new"' EXIT
+    utsikt=(git -C {{quote(justfile_directory())}})
+    "${utsikt[@]}" show-ref --verify --quiet "refs/tags/$version" || die "no tag $version"
+    "${utsikt[@]}" archive "refs/tags/$version" ':(glob)src/*.ts' tests/dom.ts | tar -x -C "$new"
+    sed -i "1i $mark$version. Change it there, not here." "$new"/*/*.ts
+
+    # Every check comes before the first change to the project.
+    for d in src tests; do
+      ! there "$d" || [ -d "$d" ] || die "$d is not a directory"
+    done
+    for f in "$new"/*/*.ts; do
+      f=${f#"$new"/}
+      ! there "$f" || marked "$f" || die "$f exists and is not utsikt's"
+    done
+    old=()
+    for f in src/*.ts tests/*.ts; do
+      marked "$f" || continue
+      changes=$(git status --porcelain --ignored -- "$f")
+      [ -z "$changes" ] || die "$f has uncommitted changes"
+      old+=("$f")
+    done
+
+    rm -f -- "${old[@]}"
+    cp -r -- "$new"/. .
+    echo "install: utsikt $version is in $PWD"
