@@ -82,16 +82,22 @@ start({ init, update, view: page }, {
 A project has its own copy of utsikt's files, at a tag, and commits it. Run this in the project's git repo. `<utsikt>` is a clone of utsikt that has the tag, and `<dir>` is an existing directory, where `src` and `tests` are made if they are missing:
 
 ```sh
-just --justfile <utsikt>/justfile install v0.1.1 <dir>
+just --justfile <utsikt>/justfile install v0.2.0 <dir>
+```
+
+To use other directories than `src` and `tests`, name them after `<dir>`, first the one for the sources and then the one for `dom.ts`. They are relative to `<dir>`, and can be several levels deep:
+
+```sh
+just --justfile <utsikt>/justfile install v0.2.0 . static/js/ui tests-js/ui
 ```
 
 It copies `src/*.ts`, and `tests/dom.ts`, the in-memory DOM for the project's own tests. The first line of each copy says which version it is. The recipe never touches a file without that line, and it stops before changing anything if a copy has uncommitted changes.
 
 The first time, the project also needs:
 
-- **For deno:** the `compilerOptions`, `unstable` and `lint` settings from utsikt's `deno.json`. They let `./view.js` find `view.ts`, and give the types of the DOM.
-- **For the browser:** a step that compiles each file, such as `esbuild src/*.ts --outdir=<served directory>`.
-- **For the next update:** a line in its `CLAUDE.md` or `README.md` that says where `<utsikt>` is. The copies point to `UPDATING.md` there, but can't know the path.
+- **For deno:** the `lib`, `unstable` and `lint` settings from utsikt's `deno.json`. They let `./view.js` find `view.ts`, and give the types of the DOM. The strict compiler options there are optional.
+- **For the browser:** a step that compiles each file, such as `esbuild src/*.ts --outdir=<served directory>`. Browsers need `Map.groupBy`, so Safari 17.4, Chrome 117 or Firefox 119, or later.
+- **For the next update:** a line in its `CLAUDE.md` or `README.md` with the full install command, the path of `<utsikt>` and the directories included. The copies point to `UPDATING.md` there, but can't know the path.
 
 After that, [UPDATING.md](UPDATING.md) tells how to update the copy, find local edits in it and go back, and what each release changes.
 

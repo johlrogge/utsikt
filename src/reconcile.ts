@@ -1,7 +1,7 @@
 // Makes a node tree match a view. Nodes are matched by tag and key, or by tag and order
 // when there is no key. A matched node is kept, and moved if needed, never recreated.
 
-import type { Element, Tagged, View } from "./view.js";
+import type { Element, SvgTags, Tag, Tagged, View } from "./view.js";
 
 /** The part of the DOM the reconciler uses. */
 export interface HostNode {
@@ -14,6 +14,7 @@ export interface HostText extends HostNode {
 }
 
 export interface HostElement extends HostNode {
+  readonly namespaceURI: string | null;
   getAttribute(name: string): string | null;
   setAttribute(name: string, value: string): void;
   removeAttribute(name: string): void;
@@ -24,9 +25,17 @@ export interface HostElement extends HostNode {
 
 export interface HostDocument {
   readonly activeElement: HostNode | null;
-  createElement(tag: string): HostElement;
+  createElementNS(namespace: string | null, tag: string): HostElement;
   createTextNode(data: string): HostText;
 }
+
+/** The namespace of each tag that doesn't have the root's. */
+const namespaces:
+  & Readonly<Record<keyof SvgTags, string>>
+  & { readonly [T in Tag]?: string } = {
+    svg: "http://www.w3.org/2000/svg",
+    use: "http://www.w3.org/2000/svg",
+  };
 
 type Mounted<A extends Tagged> = MountedElement<A> | MountedText;
 
@@ -69,9 +78,11 @@ export function renderer<A extends Tagged>(
 
   function create(view: View<A>): Mounted<A> {
     const identity = identityOf(view);
-    return typeof view === "string"
-      ? { identity, node: doc.createTextNode(view) }
-      : emptyElement(identity, doc.createElement(view.tag));
+    if (typeof view === "string") {
+      return { identity, node: doc.createTextNode(view) };
+    }
+    const namespace = namespaces[view.tag] ?? root.namespaceURI;
+    return emptyElement(identity, doc.createElementNS(namespace, view.tag));
   }
 
   function patch(mounted: Mounted<A>, view: View<A>): void {

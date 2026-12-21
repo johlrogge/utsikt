@@ -23,17 +23,20 @@ fmt:
 issues *args:
     @ludwig issues {{args}}
 
-# Copy utsikt at a tag into a project's src and tests: `install v0.1.1 web`
+# Copy utsikt at a tag into a project: `install v0.2.0 web`, or `… web static/ui tests/ui`
 [no-cd]
-install version dir:
+install version dir src="src" tests="tests":
     #!/usr/bin/env bash
     set -euo pipefail
-    shopt -s nullglob
-    version={{quote(version)}}
+    shopt -s nullglob globstar
+    version={{quote(version)}} src={{quote(src)}} tests={{quote(tests)}}
     mark="// Copied from utsikt "
     die() { echo "install: $*" >&2; exit 1; }
     there() { [ -e "$1" ] || [ -L "$1" ]; }
     marked() { [[ -f "$1" && "$(head -n 1 -- "$1")" == "$mark"* ]]; }
+    for d in "$src" "$tests"; do
+      [[ "/$d/" != */[./]* && "$d" != *[^[:alnum:]\ ._/-]* ]] || die "'$d' is not a plain relative path"
+    done
     cd -- {{quote(dir)}}
     [ "$(git rev-parse --is-inside-work-tree)" = true ] || die "not in a git work tree"
 
@@ -42,21 +45,29 @@ install version dir:
     trap 'rm -rf -- "$new"' EXIT
     utsikt=(git -C {{quote(justfile_directory())}})
     "${utsikt[@]}" show-ref --verify --quiet "refs/tags/$version" || die "no tag $version"
-    "${utsikt[@]}" archive "refs/tags/$version" ':(glob)src/*.ts' tests/dom.ts | tar -x -C "$new"
-    sed -i "1i $mark$version. Change it there, not here. To update, read UPDATING.md there." "$new"/*/*.ts
+    take() { mkdir -p -- "$new/$2"; "${utsikt[@]}" archive "refs/tags/$version" "$1" | tar -x --strip-components=1 -C "$new/$2"; }
+    take ':(glob)src/*.ts' "$src"
+    take tests/dom.ts "$tests"
+    from=$(realpath -sm --relative-to="$tests" -- "$src")
+    [[ "$from" == .* ]] || from="./$from"
+    sed -i "s|\"\.\./src/|\"$from/|" "$new/$tests/dom.ts"
+    sed -i "1i $mark$version. Change it there, not here. To update, read UPDATING.md there." "$new"/**/*.ts
 
     # Every check comes before the first change to the project.
-    for d in src tests; do
-      ! there "$d" || [[ -d "$d" && ! -L "$d" ]] || die "$d is not a plain directory"
+    for d in "$src" "$tests"; do
+      while [ "$d" != . ]; do
+        ! there "$d" || [[ -d "$d" && ! -L "$d" ]] || die "$d is not a plain directory"
+        d=$(dirname -- "$d")
+      done
     done
-    for f in "$new"/*/*.ts; do
+    for f in "$new"/**/*.ts; do
       f=${f#"$new"/}
       ! there "$f" || marked "$f" || die "$f exists and is not utsikt's"
     done
     old=()
-    for f in src/*.ts tests/*.ts; do
+    for f in "$src"/*.ts "$tests"/*.ts; do
       marked "$f" || continue
-      git cat-file blob "HEAD:./$f" 2>/dev/null | cmp -s - "$f" || die "$f has uncommitted changes"
+      git cat-file blob "HEAD:./$f" 2>/dev/null | cmp -s -- - "$f" || die "$f has uncommitted changes"
       old+=("$f")
     done
 
