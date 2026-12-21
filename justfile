@@ -47,7 +47,7 @@ install version dir:
 
     # Every check comes before the first change to the project.
     for d in src tests; do
-      ! there "$d" || [ -d "$d" ] || die "$d is not a directory"
+      ! there "$d" || [[ -d "$d" && ! -L "$d" ]] || die "$d is not a plain directory"
     done
     for f in "$new"/*/*.ts; do
       f=${f#"$new"/}
@@ -56,8 +56,7 @@ install version dir:
     old=()
     for f in src/*.ts tests/*.ts; do
       marked "$f" || continue
-      changes=$(git status --porcelain --ignored -- "$f")
-      [ -z "$changes" ] || die "$f has uncommitted changes"
+      git cat-file blob "HEAD:./$f" 2>/dev/null | cmp -s - "$f" || die "$f has uncommitted changes"
       old+=("$f")
     done
 

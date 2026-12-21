@@ -79,13 +79,20 @@ start({ init, update, view: page }, {
 
 ## Use it in a project
 
-A project has its own copy of utsikt's files, at a tag, and commits it. Run this in the project's git repo, where `<dir>` is the directory that has, or gets, `src` and `tests`:
+A project has its own copy of utsikt's files, at a tag, and commits it. Run this in the project's git repo. `<utsikt>` is a clone of utsikt that has the tag, and `<dir>` is an existing directory, where `src` and `tests` are made if they are missing:
 
 ```sh
 just --justfile <utsikt>/justfile install v0.1.0 <dir>
 ```
 
 It copies `src/*.ts`, and `tests/dom.ts`, the in-memory DOM for the project's own tests. The first line of each copy says which version it is. The recipe never touches a file without that line, and it stops before changing anything if a copy has uncommitted changes.
+
+The first time, the project also needs:
+
+- **For deno:** the `compilerOptions`, `unstable` and `lint` settings from utsikt's `deno.json`. They let `./view.js` find `view.ts`, and give the types of the DOM.
+- **For the browser:** a step that compiles each file, such as `esbuild src/*.ts --outdir=<served directory>`.
+
+After that:
 
 - **Upgrade:** install the new tag, run the project's checks, and commit. Files that the new version no longer has are removed.
 - **Find a local edit:** install the same tag again on a clean tree. Anything `git diff` shows is a local edit.
