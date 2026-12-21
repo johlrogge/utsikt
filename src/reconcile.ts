@@ -92,9 +92,10 @@ export function renderer<A extends Tagged>(
       return;
     }
     const element = mounted as MountedElement<A>;
+    // Children first: an option without a value of its own has its text as value.
+    patchChildren(element, view.children);
     patchAttrs(element, view.attrs);
     patchEvents(element, view.on);
-    patchChildren(element, view.children);
   }
 
   function patchAttrs(
@@ -102,8 +103,7 @@ export function renderer<A extends Tagged>(
     attrs: Element<A>["attrs"],
   ): void {
     for (const name of Object.keys({ ...mounted.attrs, ...attrs })) {
-      const isNew = !(name in mounted.attrs);
-      writeAttr(mounted.node, name, attrs[name] ?? false, isNew);
+      writeAttr(mounted.node, name, attrs[name] ?? false);
     }
     mounted.attrs = attrs;
   }
@@ -164,17 +164,15 @@ function identityOf(view: View<Tagged>): string {
 }
 
 // Compares with the node, not with the previous view: what the user typed is on the node
-// only, and writing an equal value could move the cursor. A new value is always written:
-// an option without one reads as empty only until it gets its text.
+// only, and writing an equal value could move the cursor.
 function writeAttr(
   node: HostElement,
   name: string,
   value: string | number | boolean,
-  isNew: boolean,
 ): void {
   if (name === "value") {
     const field = node as HostElement & { value: string };
-    if (isNew || field.value !== value) field.value = String(value);
+    if (field.value !== value) field.value = String(value);
     return;
   }
   const wanted = value === false ? null : value === true ? "" : String(value);
