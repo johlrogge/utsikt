@@ -149,6 +149,24 @@ Deno.test("a function turns the event into an action, or into nothing", () => {
   assert.deepEqual(actions, [{ type: "typed", text: "hi" }]);
 });
 
+Deno.test("details open and close from the state, and tell when toggled", () => {
+  const { root, actions, render } = setup();
+  const details = (open: boolean) =>
+    h("details", {
+      open,
+      on: {
+        toggle: (e) => ({ type: "typed", text: String(e.currentTarget.open) }),
+      },
+    }, h("summary", {}, "More"));
+  render([details(true)]);
+  const [node] = root.all("details");
+  assert.equal(node!.getAttribute("open"), "");
+  render([details(false)]);
+  assert.equal(node!.getAttribute("open"), null);
+  node!.fire("toggle", { currentTarget: { open: true } });
+  assert.deepEqual(actions, [{ type: "typed", text: "true" }]);
+});
+
 // Checked by `deno check`: each line stops compiling if the types get looser.
 export function typedPerTag(): void {
   // @ts-expect-error a paragraph has no value
