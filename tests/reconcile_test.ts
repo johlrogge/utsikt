@@ -112,6 +112,25 @@ Deno.test("a data attribute reaches the node", () => {
   assert.equal(root.all("div")[0]!.getAttribute("data-state"), "open");
 });
 
+Deno.test("an icon is SVG, and the tags beside it are like the root", () => {
+  const { root, render } = setup();
+  render([
+    h("svg", {}, h("use", { href: "#play" })),
+    h("button", { type: "button" }),
+  ]);
+  const namespace = (tag: string) => root.all(tag)[0]!.namespaceURI;
+  assert.equal(namespace("svg"), "http://www.w3.org/2000/svg");
+  assert.equal(namespace("use"), "http://www.w3.org/2000/svg");
+  assert.equal(namespace("button"), root.namespaceURI);
+  assert.equal(root.all("use")[0]!.getAttribute("href"), "#play");
+});
+
+Deno.test("an aria state that is false is written out", () => {
+  const { root, render } = setup();
+  render([h("button", { type: "button", "aria-pressed": "false" })]);
+  assert.equal(root.all("button")[0]!.getAttribute("aria-pressed"), "false");
+});
+
 Deno.test("a value from the state replaces what is in the field", () => {
   const { root, render } = setup();
   render([field("a", "one")]);
@@ -177,6 +196,14 @@ export function typedPerTag(): void {
   h("button", { type: "button", on: { click: { type: "other" } } });
   // @ts-expect-error a data attribute is a string
   h("p", { "data-count": 1 });
+  // @ts-expect-error a use draws something
+  h("use", {});
+  // @ts-expect-error an aria state is text, or false would remove it
+  h("button", { type: "button", "aria-pressed": false });
+  // @ts-expect-error only a button is pressed
+  h("div", { "aria-pressed": "true" });
   // @ts-expect-error not a tag in use
   h("blink", {});
+  // The browser's own DOM fits the Host types.
+  renderer<Action>(document.body, document, () => {});
 }
