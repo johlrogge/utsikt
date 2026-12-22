@@ -29,16 +29,36 @@ interface Tags extends SvgTags {
   article: Plain;
   h1: Plain;
   h2: Plain;
+  h3: Plain;
+  h4: Plain;
+  h5: Plain;
+  h6: Plain;
   p: Plain;
   span: Plain;
   b: Plain;
+  em: Plain;
+  strong: Plain;
+  code: Plain;
+  pre: Plain;
+  blockquote: Plain;
+  hr: Plain;
   ul: Plain;
+  ol: Plain;
   li: Plain;
   /** The browser opens and closes it, and tells with `toggle`. */
   details: { attrs: { open: boolean }; events: "toggle" };
   summary: Plain;
   label: { attrs: { for: string }; events: never };
-  a: { attrs: { href: string; target?: "_blank" }; events: never };
+  /** With `rel` and `referrerpolicy`, a link to another site tells it nothing. */
+  a: {
+    attrs: {
+      href: string;
+      target?: "_blank";
+      rel?: "noopener noreferrer";
+      referrerpolicy?: "no-referrer";
+    };
+    events: never;
+  };
   img: {
     attrs: { src: string; alt: string; loading?: "lazy" };
     events: never;

@@ -126,6 +126,19 @@ Deno.test("an icon is SVG, and the tags beside it are like the root", () => {
   assert.equal(root.all("use")[0]!.getAttribute("href"), "#play");
 });
 
+Deno.test("a link to another site is written with rel and referrerpolicy", () => {
+  const { root, render } = setup();
+  render([h("a", {
+    href: "https://example.org/",
+    target: "_blank",
+    rel: "noopener noreferrer",
+    referrerpolicy: "no-referrer",
+  }, "site")]);
+  const a = root.all("a")[0]!;
+  assert.equal(a.getAttribute("rel"), "noopener noreferrer");
+  assert.equal(a.getAttribute("referrerpolicy"), "no-referrer");
+});
+
 Deno.test("an aria state that is false is written out", () => {
   const { root, render } = setup();
   render([h("button", { type: "button", "aria-pressed": "false" })]);
@@ -211,6 +224,14 @@ export function typedPerTag(): void {
   h("div", { "aria-pressed": "true" });
   // @ts-expect-error not a tag in use
   h("blink", {});
+  // @ts-expect-error a link tells the other site nothing, or rel is left out
+  h("a", { href: "https://example.org/", rel: "noopener" });
+  // @ts-expect-error a link sends no referrer, or referrerpolicy is left out
+  h("a", { href: "https://example.org/", referrerpolicy: "origin" });
+  // The tags that markdown needs.
+  h("blockquote", {}, h("h3", {}, h("em", {}, "a")), h("h4", {}), h("h5", {}));
+  h("ol", {}, h("li", {}, h("strong", {}, "b"), h("h6", {}), h("hr", {})));
+  h("pre", {}, h("code", {}, "c"));
   // The browser's own DOM fits the Host types.
   renderer<Action>(document.body, document, () => {});
 }

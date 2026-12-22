@@ -55,6 +55,21 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.3.0
+
+- **Changed:** the tags `h3` to `h6`, `ol`, `pre`, `code`, `em`, `strong`, `blockquote` and `hr`, which markdown needs. On `a`, `rel="noopener noreferrer"` and `referrerpolicy="no-referrer"`, and no other values.
+- **Breaks:** nothing.
+- **In your code:** nothing to change. A link to another site, that opens apart from the page and tells it nothing:
+
+```ts
+h("a", {
+  href: url,
+  target: "_blank",
+  rel: "noopener noreferrer",
+  referrerpolicy: "no-referrer",
+}, text);
+```
+
 ### v0.2.1
 
 - **Changed:** an `option` with an empty value and a text has the empty value from the first draw. Before, it had its text as value until the second draw.
