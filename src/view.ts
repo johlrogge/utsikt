@@ -92,7 +92,18 @@ interface Tags extends SvgTags {
 
 /** The tags in use that are SVG, for icons. */
 export interface SvgTags {
-  svg: Plain;
+  svg: { attrs: { viewBox?: string }; events: never };
+  /** A rectangle, in the units of the `viewBox`. */
+  rect: {
+    attrs: {
+      x: string;
+      y: string;
+      width: string;
+      height: string;
+      fill?: string;
+    };
+    events: never;
+  };
   /** Draws the symbol that `href` points to. */
   use: { attrs: { href: string }; events: never };
 }
