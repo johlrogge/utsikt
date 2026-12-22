@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 ---
 
 # Focus goes to a neighbour, not the body, when its element is removed
@@ -16,3 +16,5 @@ On Ludwig's page, answering an item drops its `article`, together with the field
 - On Ludwig's page, answering an item leaves the focus on the next waiting item.
 
 Size: about 30–45 lines in `src`, plus about 40 lines of tests. Adding `focus()` changes the host API, so it goes in a release.
+
+The operator has felt the focus jump (question 233 on Ludwig's page). Built with the rule: after the removed element, then before it, then the same one level up. Goes with v0.5.0.

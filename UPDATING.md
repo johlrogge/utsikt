@@ -57,8 +57,8 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ### v0.5.0
 
-- **Changed:** the new file `keys.ts` has `onKey`, which turns shortcuts such as `"Mod+Enter"` into a `keydown` handler. `Mod` is Ctrl or Cmd, so a shortcut works on a Mac too. A shortcut matches when its modifiers, and no others, are held.
-- **Breaks:** nothing.
+- **Changed:** when a draw removes the element that has the focus, the focus goes to the nearest element that can have it: after the removed one, then before it, then the same one level up. Before, it went to the body. And the new file `keys.ts` has `onKey`, which turns shortcuts such as `"Mod+Enter"` into a `keydown` handler. `Mod` is Ctrl or Cmd, so a shortcut works on a Mac too. A shortcut matches when its modifiers, and no others, are held.
+- **Breaks:** only a project with its own `HostElement`, such as an in-memory DOM of its own: it needs `focus()`. `tests/dom.ts` has it, and gives the focus only to a field, a button, a link or an element with a tabindex. A test that expected the focus to be gone after a removal now finds it on a neighbour.
 - **In your code:** nothing to change. A page with its own check of Ctrl+Enter can use `onKey` instead:
 
 ```ts
