@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 ---
 
 # A page survives a view or update that throws
@@ -14,6 +14,8 @@ Today `start` already draws again on the next change, since it clears `scheduled
 
 - An `update` that throws keeps the state it had, runs no effects, and reports the error.
 - A `view` that throws keeps the last good DOM and reports the error. The next change draws again.
-- The reconciler throwing part way through a draw leaves no half-patched bookkeeping: the next draw starts from a state that matches the DOM, even if it has to rebuild.
+- The reconciler throwing part way through a draw leaves no half-patched bookkeeping: the next draw sets the page right. (Built without a rebuild: only the attribute record could fall behind the node, and it now never holds less than the node may have, so the focus is kept.)
 - `Host` has an optional `report(error)`. Without it, errors go to `console.error`. Never is an error swallowed.
 - Tests, in memory, for each case. Ludwig's page uses `report` to show the error.
+
+Goes with v0.4.0.
