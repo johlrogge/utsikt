@@ -102,7 +102,10 @@ export function renderer<A extends Tagged>(
     mounted: MountedElement<A>,
     attrs: Element<A>["attrs"],
   ): void {
-    for (const name of Object.keys({ ...mounted.attrs, ...attrs })) {
+    // Until every write is done, the record holds both: if one throws, the next draw
+    // still knows of all the attributes the node may have.
+    mounted.attrs = { ...mounted.attrs, ...attrs };
+    for (const name of Object.keys(mounted.attrs)) {
       writeAttr(mounted.node, name, attrs[name] ?? false);
     }
     mounted.attrs = attrs;

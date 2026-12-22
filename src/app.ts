@@ -22,6 +22,8 @@ export interface Host<A, E, Screen> {
   readonly run: (effect: E, dispatch: Dispatch<A>) => void;
   /** Calls `draw` later, once. */
   readonly schedule: (draw: () => void) => void;
+  /** Gets what `update`, `view` or a draw threw. Without it, `console.error` does. */
+  readonly report?: (error: unknown) => void;
 }
 
 export function start<S, A extends Tagged, E, Screen>(
@@ -30,12 +32,21 @@ export function start<S, A extends Tagged, E, Screen>(
 ): Dispatch<A> {
   let state = app.init.state;
   let scheduled = false;
+  const report = host.report ?? console.error;
   const draw = host.mount(dispatch);
   enter(app.init);
   return dispatch;
 
+  // An update or view that throws changes nothing: the state, and what is drawn, stay
+  // the last good ones. The next action tries again.
   function dispatch(action: A): void {
-    enter(app.update(state, action));
+    let step: Step<S, E>;
+    try {
+      step = app.update(state, action);
+    } catch (error) {
+      return report(error);
+    }
+    enter(step);
   }
 
   function enter(step: Step<S, E>): void {
@@ -44,7 +55,11 @@ export function start<S, A extends Tagged, E, Screen>(
       scheduled = true;
       host.schedule(() => {
         scheduled = false;
-        draw(app.view(state));
+        try {
+          draw(app.view(state));
+        } catch (error) {
+          report(error);
+        }
       });
     }
     for (const effect of step.effects) host.run(effect, dispatch);

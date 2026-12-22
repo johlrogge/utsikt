@@ -139,6 +139,36 @@ Deno.test("a link to another site is written with rel and referrerpolicy", () =>
   assert.equal(a.getAttribute("referrerpolicy"), "no-referrer");
 });
 
+Deno.test("a draw that throws part way is set right by the next draw", () => {
+  const { root, render } = setup();
+  render([h("ul", {}, h("li", { key: 1 }, "a"), h("li", { key: 2 }, "b"))]);
+  // A view in a shape the reconciler doesn't know, such as from another version.
+  const odd = { tag: "li", key: 3, attrs: {}, on: {} } as unknown as View<
+    Action
+  >;
+  assert.throws(() => render([h("ul", {}, h("li", { key: 2 }, "B"), odd)]));
+  render([h("ul", { class: "x" }, h("li", { key: 1 }, "a"))]);
+  assert.equal(root.all("ul").length, 1);
+  assert.deepEqual(root.all("li").map((li) => li.text), ["a"]);
+  assert.equal(root.all("ul")[0]!.getAttribute("class"), "x");
+});
+
+Deno.test("attributes written before one threw are removed by the next draw", () => {
+  const { root, render } = setup();
+  render([h("p", { id: "a" })]);
+  const p = root.all("p")[0]!;
+  const set = p.setAttribute.bind(p);
+  p.setAttribute = (name, value) => {
+    if (name === "data-c") throw new Error("refused");
+    set(name, value);
+  };
+  assert.throws(() => render([h("p", { id: "a", class: "b", "data-c": "c" })]));
+  p.setAttribute = set;
+  render([h("p", { id: "a" })]);
+  assert.equal(p.getAttribute("class"), null);
+  assert.equal(p.getAttribute("id"), "a");
+});
+
 Deno.test("an aria state that is false is written out", () => {
   const { root, render } = setup();
   render([h("button", { type: "button", "aria-pressed": "false" })]);

@@ -55,6 +55,24 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.4.0
+
+- **Changed:** a page survives an `update` or a `view` that throws. A throwing `update` keeps the state and runs no effects; a throwing `view` leaves the last good page on screen. The next action tries again. A draw that throws part way is set right by the next draw. The error goes to the new, optional `report` on the host, or to `console.error` without it.
+- **Breaks:** only code that counted on an error coming out of `dispatch`, or out of the scheduled draw, such as a test with `assert.throws`. It now goes to `report`.
+- **In your code:** nothing to change. To show an error on the page, give the host a `report`, and keep it from throwing itself:
+
+```ts
+start(app, {
+  mount,
+  run,
+  schedule: (draw) => requestAnimationFrame(draw),
+  report: (error) => {
+    console.error(error);
+    banner.textContent = "Something went wrong; the page may be out of date.";
+  },
+});
+```
+
 ### v0.3.0
 
 - **Changed:** the tags `h3` to `h6`, `ol`, `pre`, `code`, `em`, `strong`, `blockquote` and `hr`, which markdown needs. On `a`, `rel="noopener noreferrer"` and `referrerpolicy="no-referrer"`, and no other values.
