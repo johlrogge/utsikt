@@ -24,7 +24,17 @@
     "include": [
       "src",
       "tests",
+      "site",
       "deno.json"
     ]
-  }
+  },
+  "imports": {
+    "./site/app.js": "./src/app.ts",
+    "./site/keys.js": "./src/keys.ts",
+    "./site/reconcile.js": "./src/reconcile.ts",
+    "./site/view.js": "./src/view.ts"
+  },
+  "exclude": [
+    "site/dist"
+  ]
 }
