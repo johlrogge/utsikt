@@ -37,6 +37,7 @@ const namespaces:
   & { readonly [T in Tag]?: string } = {
     svg: "http://www.w3.org/2000/svg",
     use: "http://www.w3.org/2000/svg",
+    rect: "http://www.w3.org/2000/svg",
   };
 
 type Mounted<A extends Tagged> = MountedElement<A> | MountedText;
