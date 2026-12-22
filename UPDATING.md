@@ -55,6 +55,25 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.5.0
+
+- **Changed:** the new file `keys.ts` has `onKey`, which turns shortcuts such as `"Mod+Enter"` into a `keydown` handler. `Mod` is Ctrl or Cmd, so a shortcut works on a Mac too. A shortcut matches when its modifiers, and no others, are held.
+- **Breaks:** nothing.
+- **In your code:** nothing to change. A page with its own check of Ctrl+Enter can use `onKey` instead:
+
+```ts
+import { onKey } from "./keys.js";
+
+h("textarea", {
+  name: "answer",
+  value: draft,
+  on: {
+    input: (event) => ({ type: "typed", text: event.currentTarget.value }),
+    keydown: onKey({ "Mod+Enter": { type: "send" } }),
+  },
+});
+```
+
 ### v0.4.0
 
 - **Changed:** a page survives an `update` or a `view` that throws. A throwing `update` keeps the state and runs no effects; a throwing `view` leaves the last good page on screen. The next action tries again. A draw that throws part way is set right by the next draw. The error goes to the new, optional `report` on the host, or to `console.error` without it.
