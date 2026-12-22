@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 ---
 
 # SVG `rect`, and `viewBox` on `svg`, for a QR code
@@ -16,3 +16,5 @@ Ludwig's page draws a QR code, for pairing a phone, and wants it as SVG. utsikt'
 - `UPDATING.md` has the next minor version's section.
 
 Size: about 10 lines in `view.ts` and `reconcile.ts`, and about 15 lines of tests.
+
+Goes with v0.6.0.

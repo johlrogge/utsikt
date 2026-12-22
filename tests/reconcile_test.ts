@@ -169,6 +169,20 @@ Deno.test("attributes written before one threw are removed by the next draw", ()
   assert.equal(p.getAttribute("id"), "a");
 });
 
+Deno.test("a rect is SVG, and svg keeps its viewBox", () => {
+  const { root, render } = setup();
+  render([h(
+    "svg",
+    { viewBox: "0 0 29 29" },
+    h("rect", { x: "3", y: "4", width: "1", height: "1", fill: "black" }),
+  )]);
+  const rect = root.all("rect")[0]!;
+  assert.equal(rect.namespaceURI, "http://www.w3.org/2000/svg");
+  assert.equal(rect.getAttribute("width"), "1");
+  assert.equal(rect.getAttribute("fill"), "black");
+  assert.equal(root.all("svg")[0]!.getAttribute("viewBox"), "0 0 29 29");
+});
+
 Deno.test("an aria state that is false is written out", () => {
   const { root, render } = setup();
   render([h("button", { type: "button", "aria-pressed": "false" })]);
@@ -305,6 +319,10 @@ export function typedPerTag(): void {
   h("button", { type: "button", "aria-pressed": false });
   // @ts-expect-error only a button is pressed
   h("div", { "aria-pressed": "true" });
+  // @ts-expect-error a rect has a place and a size
+  h("rect", { x: "0", y: "0" });
+  // @ts-expect-error a rect's values are text
+  h("rect", { x: 0, y: "0", width: "1", height: "1" });
   // @ts-expect-error not a tag in use
   h("blink", {});
   // @ts-expect-error a link tells the other site nothing, or rel is left out

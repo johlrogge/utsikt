@@ -55,6 +55,20 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.6.0
+
+- **Changed:** the SVG tag `rect`, with `x`, `y`, `width` and `height` as text and an optional `fill`, and `viewBox` on `svg`.
+- **Breaks:** nothing.
+- **In your code:** nothing to change. A drawing in its own units, such as a QR code with one unit to a module:
+
+```ts
+h(
+  "svg",
+  { viewBox: "0 0 29 29" },
+  h("rect", { x: "3", y: "4", width: "1", height: "1" }),
+);
+```
+
 ### v0.5.0
 
 - **Changed:** when a draw removes the element that has the focus, the focus goes to the nearest element that can have it: after the removed one, then before it, then the same one level up. Before, it went to the body. And the new file `keys.ts` has `onKey`, which turns shortcuts such as `"Mod+Enter"` into a `keydown` handler. `Mod` is Ctrl or Cmd, so a shortcut works on a Mac too. A shortcut matches when its modifiers, and no others, are held.
