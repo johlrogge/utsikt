@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 ---
 
 # One way to write keyboard shortcuts on fields
@@ -13,3 +13,5 @@ VISION says keyboard use behaves the same on every page. Ludwig's page writes `i
 - Ludwig's page drops its three functions for the helper. A hint such as "Ctrl+Enter sends" stays the page's own text.
 
 Size: about 15–25 lines, plus about 30 lines of tests. Ludwig's own code is short and works, so what this gives is consistency. If keyboard shortcuts turn out to belong to the page after all, this is the first issue to drop.
+
+Built as `onKey` in `src/keys.ts`. Goes with v0.5.0.
