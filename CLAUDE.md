@@ -29,6 +29,8 @@ Tools are added to `devenv.nix`, never installed imperatively.
 
 `ludwig say "…"` posts a status and `ludwig ask "…"` a question, which the operator answers on Ludwig's page, http://127.0.0.1:5839/. `--file <path>` attaches a text file or a picture, and `ludwig show <path>… --note "…"` shows files without a question. If the wait is cut off, `ludwig answer <id>` resumes it. Agents never start or stop Ludwig.
 
+When the daemon stops ("the ludwig daemon isn't running"), wait for it to come back, then run again what you were running: `until ludwig inbox; do sleep 5; done`, and `ludwig answer <id>` for a wait that was cut off. Meanwhile, go on with work that doesn't need it. Never give up, and never start it.
+
 ## Code
 
 - Vertical slices: every slice is usable right away. Never bottom-up layers.

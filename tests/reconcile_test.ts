@@ -175,6 +175,59 @@ Deno.test("an aria state that is false is written out", () => {
   assert.equal(root.all("button")[0]!.getAttribute("aria-pressed"), "false");
 });
 
+const item = (key: string): View<Action> =>
+  h(
+    "article",
+    { key },
+    h("p", {}, key),
+    h("textarea", { name: key, value: "" }),
+  );
+
+/** Draws the items, focuses the field of `focused`, then draws `then`. */
+function removeFocused(items: string, focused: string, then: View<Action>[]) {
+  const { doc, root, render } = setup();
+  render([...items].map(item));
+  root.all("textarea").find((n) => n.name === focused)!.type("x");
+  render(then);
+  return doc.activeElement as { name?: string; text?: string } | null;
+}
+
+Deno.test("a removed field gives the focus to the next one", () => {
+  const focused = removeFocused("abc", "b", [item("a"), item("c")]);
+  assert.equal(focused?.name, "c");
+});
+
+Deno.test("the last field removed gives the focus to the one before", () => {
+  const focused = removeFocused("abc", "c", [item("a"), item("b")]);
+  assert.equal(focused?.name, "b");
+});
+
+Deno.test("with no field left beside it, the focus goes one level up", () => {
+  const after = h("button", { type: "button", key: "after" }, "after");
+  const { doc, root, render } = setup();
+  render([
+    h("section", { key: "s" }, h("ul", {}, h("li", {}, item("a")))),
+    after,
+  ]);
+  root.all("textarea")[0]!.type("x");
+  render([h("section", { key: "s" }, h("ul", {})), after]);
+  assert.equal(doc.activeElement, root.all("button")[0]);
+});
+
+Deno.test("a disabled button can't take the focus, and nothing focusable leaves none", () => {
+  const { doc, root, render } = setup();
+  const button = (disabled: boolean) =>
+    h("button", { type: "button", key: "b", disabled }, "send");
+  render([item("a"), button(true)]);
+  root.all("textarea")[0]!.type("x");
+  render([button(true)]);
+  assert.equal(doc.activeElement, null);
+  render([item("a"), button(false)]);
+  root.all("textarea")[0]!.type("x");
+  render([button(false)]);
+  assert.equal(doc.activeElement, root.all("button")[0]);
+});
+
 Deno.test("a value from the state replaces what is in the field", () => {
   const { root, render } = setup();
   render([field("a", "one")]);
