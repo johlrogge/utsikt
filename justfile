@@ -23,9 +23,9 @@ fmt:
 site:
     deno run --allow-read=. --allow-write=site/dist --allow-run=esbuild,deno site/build.ts
 
-# Build the site and serve it on 127.0.0.1:5840
-site-serve: site
-    deno run --allow-read=site/dist --allow-net=127.0.0.1:5840 site/serve.ts
+# Build the site and serve it on 127.0.0.1:5850, or `site-serve --port N`
+site-serve *args: site
+    deno run --allow-read=site/dist --allow-net=127.0.0.1 site/serve.ts {{args}}
 
 # List local issues; `just issues --all` includes done ones
 issues *args:
