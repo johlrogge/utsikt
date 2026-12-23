@@ -55,6 +55,12 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.13.0
+
+- **Changed:** the tag `i`, for text in another voice.
+- **Breaks:** nothing.
+- **In your code:** nothing to change.
+
 ### v0.12.0
 
 - **Changed:** for forms and covers. Text inputs and `textarea` take `placeholder`, and give `blur`. `button` takes `"aria-expanded"`. `focus: "on-create"` or `"select-on-create"` on an `input`, `textarea` or `button` gives it the focus when a draw creates it, with its text selected for the second. Each draw moves the focus at most once: to such an element, else to a new overlay's first one, else back after a removal. `style` takes custom properties only, `{ "--hue": "212" }`, written with `style.setProperty`; a name without `--`, or a value the browser refuses, throws. Any element takes `"aria-hidden": "true"`, and `img` gives `error`.
