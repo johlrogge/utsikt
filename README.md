@@ -163,6 +163,8 @@ h(
 
 An attribute that is on or off takes two words, never `true` and `false`: its own name for on, and a word for off. `disabled` is `"disabled"` or `"enabled"`, `readonly` is `"readonly"` or `"editable"`, `required` is `"required"` or `"optional"`, `multiple` is `"multiple"` or `"single"`, and `open` on `details` is `"open"` or `"closed"`.
 
+A field or a button that the view marks with `focus: "on-create"` takes the focus when a draw creates it, and with `"select-on-create"` its text is selected too, as for a "Restore as…" field that opens with the old name in it. A draw that keeps it leaves the focus alone, and if one draw creates several, the last one has it. Text fields give `blur` when the focus leaves them, which may be during a draw that moves the focus; a field that a draw removes gives none here, and browsers differ.
+
 A file field has no `value`, since browsers throw on writing one. To clear its choice after a save, change its `key`, here a count of uploads in the state: the field is made anew.
 
 ## Use it in a project

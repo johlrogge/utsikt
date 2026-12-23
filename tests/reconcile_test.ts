@@ -31,6 +31,7 @@ Deno.test("h gives plain data, with nested lists flattened and null left out", (
       attrs: { class: "x" },
       on: {},
       overlay: undefined,
+      focus: undefined,
       children: [
         {
           tag: "li",
@@ -38,6 +39,7 @@ Deno.test("h gives plain data, with nested lists flattened and null left out", (
           attrs: {},
           on: {},
           overlay: undefined,
+          focus: undefined,
           children: ["a"],
         },
         "b",
@@ -195,6 +197,65 @@ Deno.test("the fake DOM stops in every phase, and immediately when asked", () =>
     heard("document1", "stopImmediatePropagation"),
     "capture1 capture2 inner1 inner2 outer1 outer2 document1",
   );
+});
+
+Deno.test("a field that a draw creates takes the focus, with its text selected", () => {
+  const { doc, root, render } = setup();
+  const page = (restoring: boolean): View<Action>[] =>
+    [
+      h(
+        "button",
+        { type: "button", "aria-expanded": `${restoring}` },
+        "Restore",
+      ),
+      restoring
+        ? h("input", {
+          name: "as",
+          value: "Take 2",
+          placeholder: "Restore as…",
+          focus: "select-on-create",
+        })
+        : [],
+    ].flat();
+  render(page(false));
+  root.all("button")[0]!.focus();
+  render(page(true));
+  const [field] = root.all("input");
+  assert.equal(doc.activeElement, field);
+  assert.deepEqual(field!.selection, [0, 6]);
+  assert.equal(field!.getAttribute("placeholder"), "Restore as…");
+  assert.equal(root.all("button")[0]!.getAttribute("aria-expanded"), "true");
+  // A draw that keeps the field leaves the focus where it is.
+  root.all("button")[0]!.focus();
+  render(page(true));
+  assert.equal(doc.activeElement, root.all("button")[0]);
+});
+
+Deno.test("focus on create without select leaves the text alone", () => {
+  const { doc, root, render } = setup();
+  render([h("textarea", { name: "n", value: "x", focus: "on-create" })]);
+  const [field] = root.all("textarea");
+  assert.equal(doc.activeElement, field);
+  assert.equal(field!.selection, null);
+});
+
+Deno.test("leaving a field gives its blur action", () => {
+  const { root, actions, render } = setup();
+  const field = (name: string) =>
+    h("input", {
+      name,
+      value: "",
+      on: { blur: { type: "typed", text: `left ${name}` } },
+    });
+  render([field("a"), field("b")]);
+  const [a, b] = root.all("input");
+  a!.focus();
+  b!.focus();
+  b!.blur();
+  assert.deepEqual(actions, [
+    { type: "typed", text: "left a" },
+    { type: "typed", text: "left b" },
+  ]);
 });
 
 Deno.test("a data attribute reaches the node", () => {
@@ -539,6 +600,10 @@ export function typedPerTag(): void {
     disabled: "enabled",
     required: "optional",
   });
+  // @ts-expect-error only a field or a button takes the focus when created
+  h("div", { focus: "on-create" });
+  // @ts-expect-error a file field has no placeholder
+  h("input", { type: "file", name: "f", placeholder: "x" });
   // @ts-expect-error spellcheck is text, since a missing one means on
   h("input", { name: "t", value: "", spellcheck: false });
   // A description list.

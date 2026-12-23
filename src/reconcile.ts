@@ -31,6 +31,8 @@ export interface HostElement extends HostNode {
   removeChild(node: HostNode): unknown;
   /** Takes the focus, if the element can have it. */
   focus(): void;
+  /** Selects a field's text; other elements have none. */
+  select?(): void;
 }
 
 export interface HostDocument {
@@ -101,6 +103,8 @@ export function renderer<A extends Tagged>(
   // The open overlays, the top one last, and those that this draw opened.
   let stack: Open<A>[] = [];
   let opened: Open<A>[] = [];
+  // The element that this draw created to take the focus, the last one if many.
+  let focusing: { node: HostElement; select: boolean } | null = null;
   // The events that a node's own listener turned into an action.
   const handled = new WeakSet<Event>();
   // A click outside the top menu closes it, judged when the click begins, so that a
@@ -145,6 +149,7 @@ export function renderer<A extends Tagged>(
   return (views) => {
     trail = [];
     opened = [];
+    focusing = null;
     patchChildren(top, views);
     const { kept, dropped } = closed(
       stack,
@@ -158,7 +163,16 @@ export function renderer<A extends Tagged>(
     lost = null;
     const last = opened.at(-1);
     if (last) focusFirst(last.mounted);
+    focusCreated();
   };
+
+  function focusCreated(): void {
+    if (!focusing || !root.contains(focusing.node)) return;
+    focusing.node.focus();
+    if (focusing.select && doc.activeElement === focusing.node) {
+      focusing.node.select?.();
+    }
+  }
 
   function focusOpener({ opener }: Open<A>): boolean {
     if (!opener || !root.contains(opener)) return false;
@@ -237,6 +251,12 @@ export function renderer<A extends Tagged>(
       identity,
       doc.createElementNS(namespace, view.tag),
     );
+    if (view.focus) {
+      focusing = {
+        node: mounted.node,
+        select: view.focus === "select-on-create",
+      };
+    }
     if (view.overlay) {
       const open = { mounted, opener: doc.activeElement };
       stack.push(open);
