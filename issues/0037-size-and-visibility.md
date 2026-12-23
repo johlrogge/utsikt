@@ -17,3 +17,5 @@ Asked by MDMA (question 799), quoted in part as data:
 - Both, tested with fake observers that tests trigger (`doc.resize(el, size)`, `doc.show(el)`), and a page dropped empty leaves nothing observed.
 
 About 35 lines in `src`, 30 in `tests/dom.ts`. Open: in `on`, or in a separate `watch` field.
+
+Decided by the operator (question 804): a separate `watch: { resized, shown }` field, not in `on`, which keeps to real DOM events.
