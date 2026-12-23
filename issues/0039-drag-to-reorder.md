@@ -15,3 +15,5 @@ The handle's `pointerdown` records the index, `clientY` and the row's height; ea
 ## Done when
 
 - A README recipe, with tests that drive ticks by hand. 0 lines in `src`; needs #35 and #38.
+
+MDMA (question 801): its rows differ in height in compact lists, where a title wraps to two lines. So the drop index comes from the rows' own rects, read by the list's handler from its `currentTarget`'s children at the moment of the event, if the operator allows handlers to read layout.
