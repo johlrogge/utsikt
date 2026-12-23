@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 ---
 
 # File inputs: choose files, and clear the choice
