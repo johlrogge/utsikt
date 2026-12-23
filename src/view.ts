@@ -269,8 +269,13 @@ type Focusable = "input" | "textarea" | "button";
  */
 export type Capture = "pointer";
 
+/** The tags that give the event `E`, read from the table of tags. */
+type Giving<E extends string> = {
+  [T in Tag]: E extends Tags[T]["events"] ? T : never;
+}[Tag];
+
 /** The tags that can capture the pointer. */
-type Capturing = "div" | "li" | "span" | "button";
+type Capturing = Giving<"pointerdown">;
 
 /**
  * A `keydown` that gives an action stops the key's default, such as Space scrolling the
@@ -279,7 +284,7 @@ type Capturing = "div" | "li" | "span" | "button";
 export type Keys = "own";
 
 /** The tags that give `keydown`. */
-type Keyed = "div" | "li" | "input" | "textarea";
+type Keyed = Giving<"keydown">;
 
 /** The tags that can be an overlay. */
 type Overlaid = "div" | "section";

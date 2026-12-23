@@ -3,7 +3,10 @@ import { renderer } from "../src/reconcile.ts";
 import { viewsOf } from "../src/view.ts";
 import { FakeDocument } from "./dom.ts";
 
-type Action = { type: "played" } | { type: "moved"; by: number };
+type Action =
+  | { type: "played" }
+  | { type: "moved"; by: number }
+  | { type: "closed" };
 const h = viewsOf<Action>();
 
 function setup() {
@@ -73,6 +76,41 @@ Deno.test("an element behind a modal neither acts nor stops a key", () => {
   root.all("li")[0]!.focus();
   assert.equal(doc.press(" ").defaultPrevented, false);
   assert.deepEqual(actions, []);
+});
+
+// Rows in an overlay, the first of which takes the key `taken`.
+function overlaid(kind: "modal" | "menu", taken: string) {
+  const { doc, root, actions, render } = setup();
+  const row = (on: boolean) =>
+    h("li", {
+      tabindex: "0",
+      keys: "own",
+      on: {
+        keydown: (e) => on && e.key === taken ? { type: "played" } : null,
+      },
+    });
+  render([
+    h("div", { overlay: { kind, close: { type: "closed" } } }, [
+      row(true),
+      row(false),
+    ]),
+  ]);
+  const [first] = root.all("li");
+  first!.focus();
+  return { doc, first, actions };
+}
+
+Deno.test("in a menu, a row's Escape that gives an action does not close it", () => {
+  const { doc, actions } = overlaid("menu", "Escape");
+  assert.equal(doc.press("Escape").defaultPrevented, true);
+  assert.deepEqual(actions, [{ type: "played" }], "no close");
+});
+
+Deno.test("in a modal, a row's Tab that gives an action keeps the focus", () => {
+  const { doc, first, actions } = overlaid("modal", "Tab");
+  assert.equal(doc.press("Tab").defaultPrevented, true);
+  assert.deepEqual(actions, [{ type: "played" }]);
+  assert.equal(doc.activeElement, first, "the focus stays on the row");
 });
 
 // Checked by `deno check`: each line stops compiling if the types get looser.
