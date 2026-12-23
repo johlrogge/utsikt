@@ -17,3 +17,5 @@ A gesture is state. `div`, `li`, `span` and `button` give `pointerdown`, `pointe
 - The events, capture, and a README recipe for the swipe, tested on the fake DOM (`pointer(el, type, init)`, a settable `rect`, `captured`).
 
 About 12 lines in `src`, 35 in `tests/dom.ts`. Waits on the operator's answers to the design questions.
+
+Decided by the operator (question 804): capture is an explicit field, `capture: "pointer"`, on the element; when it gets a `pointerdown` whose handler gives an action, utsikt captures. A handler reads only its own event and its own `currentTarget`'s rect (question 800); never other nodes of utsikt's DOM.
