@@ -4,6 +4,7 @@
 import { closed, keyed, type Opened } from "./overlay.js";
 import {
   type Element,
+  type Size,
   type Style,
   type SvgTags,
   type Tag,
@@ -57,7 +58,39 @@ export interface HostDocument {
   ): void;
   createElementNS(namespace: string | null, tag: string): HostElement;
   createTextNode(data: string): HostText;
+  /** Without them, the browser's ResizeObserver and IntersectionObserver. */
+  readonly observers?: HostObservers;
 }
+
+/** Makes the observers for `watch`, one of each per renderer, on first use. */
+export interface HostObservers {
+  resize(seen: (entries: readonly Resized[]) => void): HostObserver;
+  intersect(seen: (entries: readonly Intersected[]) => void): HostObserver;
+}
+
+export interface HostObserver {
+  observe(node: HostElement): void;
+  unobserve(node: HostElement): void;
+}
+
+/** The part of a ResizeObserverEntry that the renderer reads. */
+export interface Resized {
+  readonly target: object;
+  readonly contentRect: Size;
+}
+
+/** The part of an IntersectionObserverEntry that the renderer reads. */
+export interface Intersected {
+  readonly target: object;
+  readonly isIntersecting: boolean;
+}
+
+// In a browser, every HostElement the renderer observes is an Element.
+const browserObservers: HostObservers = {
+  resize: (seen) => new ResizeObserver(seen) as unknown as HostObserver,
+  intersect: (seen) =>
+    new IntersectionObserver(seen) as unknown as HostObserver,
+};
 
 /** The namespace of each tag that doesn't have the root's. */
 const namespaces:
@@ -92,6 +125,7 @@ interface MountedElement<A extends Tagged> {
   attrs: Element<A>["attrs"];
   on: Element<A>["on"];
   overlay: Element<A>["overlay"];
+  watch: Element<A>["watch"];
   style: Style;
   children: readonly Mounted<A>[];
 }
@@ -155,6 +189,46 @@ export function renderer<A extends Tagged>(
     const change = on ? "addEventListener" : "removeEventListener";
     doc[change]("keydown", onKeydown);
     doc[change]("click", onClickBegins, { capture: true });
+  }
+  // The elements whose view has `resized` or `shown`, each observed until it is
+  // removed or the field goes away, so a page drawn empty leaves nothing observed.
+  const observers = doc.observers ?? browserObservers;
+  const resizing = watching<Resized>(
+    (seen) => observers.resize(seen),
+    (m, entry) => {
+      const { width, height } = entry.contentRect;
+      return m.watch?.resized?.({ width, height }) ?? null;
+    },
+  );
+  const showing = watching<Intersected>(
+    (seen) => observers.intersect(seen),
+    (m, entry) => entry.isIntersecting ? m.watch?.shown ?? null : null,
+  );
+  function watching<E extends { readonly target: object }>(
+    make: (seen: (entries: readonly E[]) => void) => HostObserver,
+    actionOf: (mounted: MountedElement<A>, entry: E) => A | null,
+  ): (mounted: MountedElement<A>, on: boolean) => void {
+    const nodes = new Map<object, MountedElement<A>>();
+    let observer: HostObserver | null = null;
+    const seen = (entries: readonly E[]) => {
+      for (const entry of entries) {
+        const mounted = nodes.get(entry.target);
+        const action = mounted ? actionOf(mounted, entry) : null;
+        if (action) dispatch(action);
+      }
+    };
+    return (mounted, on) => {
+      if (on === nodes.has(mounted.node)) return;
+      observer ??= make(seen);
+      if (on) nodes.set(mounted.node, mounted);
+      else nodes.delete(mounted.node);
+      observer[on ? "observe" : "unobserve"](mounted.node);
+    };
+  }
+  function watch(mounted: MountedElement<A>, view: Element<A>["watch"]): void {
+    mounted.watch = view;
+    resizing(mounted, view?.resized !== undefined);
+    showing(mounted, view?.shown !== undefined);
   }
   return (views) => {
     const draw = ++draws;
@@ -265,6 +339,7 @@ export function renderer<A extends Tagged>(
       attrs: {},
       on: {},
       overlay: undefined,
+      watch: undefined,
       style: {},
       children: [],
     };
@@ -307,6 +382,7 @@ export function renderer<A extends Tagged>(
     patchStyle(element, view.style);
     patchEvents(element, view.on);
     element.overlay = view.overlay;
+    watch(element, view.watch);
   }
 
   function patchAttrs(
@@ -384,6 +460,9 @@ export function renderer<A extends Tagged>(
         lost = [...trail, { parent, before: at - 1, after: at }];
       }
       parent.node.removeChild(child.node);
+      if ("children" in child) {
+        for (const gone of elements(child)) watch(gone, undefined);
+      }
     }
     place(parent.node, children.map((child) => child.node));
     parent.children = children;

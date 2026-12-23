@@ -185,6 +185,29 @@ A field or a button that the view marks with `focus: "on-create"` takes the focu
 
 A file field has no `value`, since browsers throw on writing one. To clear its choice after a save, change its `key`, here a count of uploads in the state: the field is made anew.
 
+## Size and visibility
+
+`watch` tells the page, as actions, how big an element is and when it comes into view, from one ResizeObserver and one IntersectionObserver that the renderer makes on first use. `resized` gets the size of the content box when the element is first observed and on every change, and may give `null`. A list that shows as many columns as fit:
+
+```ts
+h("ul", {
+  class: "tracks",
+  watch: { resized: ({ width }) => ({ type: "fits", columns: Math.floor(width / 160) }) },
+}, rows);
+```
+
+`shown` comes when the element comes into view, not when it leaves. A line that stays in view gives it again only as a new node, so a load-more line takes the page count as its `key`:
+
+```ts
+h("p", {
+  key: s.pages,
+  class: "more",
+  watch: { shown: { type: "more", page: s.pages + 1 } },
+}, "Loading…");
+```
+
+An element is observed while its view has the field, so one that is removed, or a page drawn empty, leaves nothing observed. A `HostDocument` may give its own `observers`, as `tests/dom.ts` does: there `doc.resize(el, size)` and `doc.show(el)` play the browser's part.
+
 ## Use it in a project
 
 A project has its own copy of utsikt's files, at a tag, and commits it. Run this in the project's git repo. `<utsikt>` is a clone of utsikt that has the tag, and `<dir>` is an existing directory, where `src` and `tests` are made if they are missing:

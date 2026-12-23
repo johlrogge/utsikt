@@ -32,6 +32,7 @@ Deno.test("h gives plain data, with nested lists flattened and null left out", (
       on: {},
       overlay: undefined,
       focus: undefined,
+      watch: undefined,
       style: {},
       children: [
         {
@@ -41,6 +42,7 @@ Deno.test("h gives plain data, with nested lists flattened and null left out", (
           on: {},
           overlay: undefined,
           focus: undefined,
+          watch: undefined,
           style: {},
           children: ["a"],
         },
@@ -788,6 +790,12 @@ export function typedPerTag(): void {
   h("blockquote", {}, h("h3", {}, h("em", {}, "a")), h("h4", {}), h("h5", {}));
   h("ol", {}, h("li", {}, h("strong", {}, "b"), h("h6", {}), h("hr", {})));
   h("pre", {}, h("code", {}, "c"));
+  // Every element can be watched, with an action of the page's own.
+  h("ul", {
+    watch: { resized: ({ width }) => ({ type: "pressed", id: width }) },
+  });
+  // @ts-expect-error not one of the actions
+  h("p", { watch: { shown: { type: "other" } } });
   // The browser's own DOM fits the Host types.
   renderer<Action>(document.body, document, () => {});
 }
