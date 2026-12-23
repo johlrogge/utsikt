@@ -274,6 +274,135 @@ Deno.test("a click that swaps one menu for another, drawn at once, keeps the new
   assert.equal(open, "B");
 });
 
+Deno.test("a click outside a menu closes it, however the page stops it", () => {
+  for (const stop of ["stopPropagation", "stopImmediatePropagation"] as const) {
+    const { root, actions, render, find } = setup();
+    render([h("p", {}, "Drag"), button("More"), menu("m", button("Rename"))]);
+    // A drag handle of the page's own, outside utsikt, that stops every click.
+    root.all("p")[0]!.addEventListener("click", (e) => e[stop]());
+    root.all("p")[0]!.click();
+    assert.deepEqual(actions, [closed("m")]);
+    find("Rename").addEventListener("click", (e) => e[stop]());
+    find("Rename").click();
+    assert.deepEqual(actions.slice(1), [{ type: "pressed", which: "Rename" }]);
+  }
+});
+
+Deno.test("a click stopped before utsikt hears it still closes the menu", () => {
+  const { doc, root, actions, render } = setup();
+  doc.addEventListener("click", (e) => e.stopPropagation(), { capture: true });
+  render([h("p", {}, "Text"), menu("m", button("Rename"))]);
+  root.all("p")[0]!.click();
+  assert.deepEqual(actions, [closed("m")]);
+});
+
+Deno.test("the opener's own action comes before the close, even when it stops the click", () => {
+  const { root, actions, render } = setup();
+  const toggle = h("button", {
+    type: "button",
+    on: {
+      click: (e) => {
+        e.stopPropagation();
+        return { type: "pressed", which: "More" };
+      },
+    },
+  }, "More");
+  render([toggle, menu("m", button("Rename"))]);
+  root.all("button")[0]!.click();
+  assert.deepEqual(actions, [{ type: "pressed", which: "More" }, closed("m")]);
+});
+
+Deno.test("a click element that gives no action still closes the menu", () => {
+  const { root, actions, render } = setup();
+  render([
+    h("p", { on: { click: () => null } }, "Text"),
+    menu("m", button("Rename")),
+  ]);
+  root.all("p")[0]!.click();
+  assert.deepEqual(actions, [closed("m")]);
+});
+
+Deno.test("with click actions nested, the close comes after the innermost one's", () => {
+  const { actions, render, find } = setup();
+  render([
+    h(
+      "li",
+      { on: { click: { type: "pressed", which: "row" } } },
+      button("Play"),
+    ),
+    menu("m", button("Rename")),
+  ]);
+  find("Play").click();
+  assert.deepEqual(actions, [
+    { type: "pressed", which: "Play" },
+    closed("m"),
+    { type: "pressed", which: "row" },
+  ]);
+});
+
+Deno.test("a host that draws on Esc doesn't keep it from the page's later listeners", () => {
+  const doc = new FakeDocument();
+  const root = doc.createElement("main");
+  let open = true;
+  const view = () => open ? [menu("m", button("Rename"))] : [];
+  const render = renderer<Action>(root, doc, () => {
+    open = false;
+    render(view());
+  });
+  render(view());
+  const heard: string[] = [];
+  doc.addEventListener("keydown", () => heard.push("page"));
+  doc.press("Escape");
+  assert.equal(open, false);
+  assert.deepEqual(heard, ["page"]);
+});
+
+Deno.test("an Esc that utsikt turns into close goes on to the page's listeners", () => {
+  const { doc, actions, render } = setup();
+  render([menu("m", button("Rename"))]);
+  const heard: string[] = [];
+  doc.addEventListener("keydown", () => heard.push("page"));
+  const esc = doc.press("Escape");
+  assert.deepEqual(actions, [closed("m")]);
+  assert.deepEqual(heard, ["page"]);
+  assert.equal(esc.propagationStopped, false);
+});
+
+Deno.test("a menu with nothing enabled takes the focus itself, with tabindex -1", () => {
+  const { doc, root, render, find } = setup();
+  const loading = (items: View<Action>[]) =>
+    h("div", {
+      key: "m",
+      role: "menu",
+      tabindex: "-1",
+      overlay: { kind: "menu", close: closed("m") },
+    }, ...items);
+  render([button("More")]);
+  find("More").focus();
+  render([button("More"), loading([button("Loading…", "disabled")])]);
+  assert.equal(doc.activeElement, root.all("div")[0]);
+  render([button("More")]);
+  render([button("More"), loading([button("Rename")])]);
+  assert.equal(doc.activeElement, find("Rename"));
+});
+
+Deno.test("Tab in a modal passes by an element with tabindex -1", () => {
+  const { doc, render, find } = setup();
+  render([h(
+    "section",
+    {
+      tabindex: "-1",
+      overlay: { kind: "modal", close: closed("d") },
+    },
+    button("A"),
+    button("B"),
+  )]);
+  assert.equal(doc.activeElement, find("A"));
+  doc.press("Tab");
+  doc.press("Tab");
+  assert.equal(doc.activeElement, find("A"));
+});
+
 Deno.test("a menu doesn't keep Tab inside", () => {
   const { doc, render, find } = setup();
   render([button("More"), menu("m", button("Rename"), button("Delete"))]);
@@ -315,9 +444,9 @@ Deno.test("the document hears from a renderer only while an overlay is open", ()
   render(confirm(false));
   assert.equal(count(), 0);
   render(confirm(true));
-  assert.equal(count(), 3);
+  assert.equal(count(), 2);
   render([menu("m", button("A")), ...confirm(true)]);
-  assert.equal(count(), 3);
+  assert.equal(count(), 2);
   render(confirm(false));
   assert.equal(count(), 0);
   render(confirm(true));
