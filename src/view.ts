@@ -70,16 +70,12 @@ interface Tags extends SvgTags {
     attrs: { src: string; alt: string; loading?: "lazy" };
     events: never;
   };
+  /** Its default, loading a page, never happens: the `submit` action is all it does. */
+  form: { attrs: { on: { submit: unknown } }; events: "submit" };
+  /** A text field, or a file field, which has no value: clear its choice with a new key. */
   input: {
-    attrs: {
-      name: string;
-      value: string;
-      /** The id of a datalist with suggestions. */
-      list?: string;
-      autocomplete?: "off";
-      readonly?: boolean;
-    };
-    events: "input" | "keydown";
+    attrs: TextInput | FileInput;
+    events: "input" | "keydown" | "change";
   };
   datalist: Plain;
   option: { attrs: { value: string }; events: never };
@@ -89,7 +85,7 @@ interface Tags extends SvgTags {
   };
   button: {
     attrs: {
-      type: "button";
+      type: "button" | "submit";
       disabled?: boolean;
       "aria-pressed"?: AriaState;
     };
@@ -113,6 +109,30 @@ export interface SvgTags {
   };
   /** Draws the symbol that `href` points to. */
   use: { attrs: { href: string }; events: never };
+}
+
+interface TextInput {
+  type?: "text" | "password";
+  name: string;
+  value: string;
+  /** The id of a datalist with suggestions. */
+  list?: string;
+  autocomplete?: "off" | "username" | "current-password" | "new-password";
+  readonly?: boolean;
+  required?: boolean;
+  pattern?: string;
+  title?: string;
+  /** Text, since a missing `spellcheck` means on. */
+  spellcheck?: `${boolean}`;
+}
+
+/** Browsers throw on writing a file field's value, so it has none. */
+interface FileInput {
+  type: "file";
+  name: string;
+  accept?: string;
+  multiple?: boolean;
+  required?: boolean;
 }
 
 interface Plain {

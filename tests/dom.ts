@@ -56,6 +56,11 @@ export class FakeElement extends FakeNode implements HostElement {
   }
 
   set value(value: string) {
+    if (this.getAttribute("type") === "file" && value !== "") {
+      throw new Error(
+        "InvalidStateError: a file field's value can only be cleared",
+      );
+    }
     if (this.tag === "option") this.setAttribute("value", value);
     else this.#value = value;
     this.valueWrites++;

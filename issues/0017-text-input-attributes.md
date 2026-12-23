@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 ---
 
 # Text inputs: `type`, `required`, `pattern` and more `autocomplete`
