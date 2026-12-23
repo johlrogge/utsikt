@@ -40,6 +40,8 @@ export interface HostElement extends HostNode {
   focus(): void;
   /** Selects a field's text; other elements have none. */
   select?(): void;
+  /** Sends the pointer's next events here; a host without pointers may lack it. */
+  setPointerCapture?(pointerId: number): void;
 }
 
 export interface HostDocument {
@@ -92,6 +94,7 @@ interface MountedElement<A extends Tagged> {
   attrs: Element<A>["attrs"];
   on: Element<A>["on"];
   overlay: Element<A>["overlay"];
+  capture: Element<A>["capture"];
   style: Style;
   children: readonly Mounted<A>[];
 }
@@ -265,6 +268,7 @@ export function renderer<A extends Tagged>(
       attrs: {},
       on: {},
       overlay: undefined,
+      capture: undefined,
       style: {},
       children: [],
     };
@@ -307,6 +311,7 @@ export function renderer<A extends Tagged>(
     patchStyle(element, view.style);
     patchEvents(element, view.on);
     element.overlay = view.overlay;
+    element.capture = view.capture;
   }
 
   function patchAttrs(
@@ -362,6 +367,12 @@ export function renderer<A extends Tagged>(
             : handler;
           if (action) {
             handled.add(event);
+            // The gesture that this action begins follows the pointer outside the node.
+            if (type === "pointerdown" && mounted.capture === "pointer") {
+              mounted.node.setPointerCapture?.(
+                (event as PointerEvent).pointerId,
+              );
+            }
             dispatch(action);
           }
         }

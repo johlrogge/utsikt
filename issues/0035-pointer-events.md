@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 ---
 
 # Pointer events with capture, and a swipe recipe
@@ -19,3 +19,5 @@ A gesture is state. `div`, `li`, `span` and `button` give `pointerdown`, `pointe
 About 12 lines in `src`, 35 in `tests/dom.ts`. Waits on the operator's answers to the design questions.
 
 Decided by the operator (question 804): capture is an explicit field, `capture: "pointer"`, on the element; when it gets a `pointerdown` whose handler gives an action, utsikt captures. A handler reads only its own event and its own `currentTarget`'s rect (question 800); never other nodes of utsikt's DOM.
+
+Done: `div`, `li`, `span` and `button` give the five pointer events, typed as `PointerEvent`. `capture: "pointer"` on them captures in the node's own listener, when a `pointerdown` gives an action, before the action is dispatched. `tests/dom.ts` has `el.pointer(type, init)`, which a captured pointer sends to its element, with `lostpointercapture` when it is up or cancelled; a settable `rect`; and `captured`. The README has the swipe, tested in `tests/pointer_test.ts`.

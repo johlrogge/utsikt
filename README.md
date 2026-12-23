@@ -185,6 +185,48 @@ A field or a button that the view marks with `focus: "on-create"` takes the focu
 
 A file field has no `value`, since browsers throw on writing one. To clear its choice after a save, change its `key`, here a count of uploads in the state: the field is made anew.
 
+## Swipe to remove
+
+`div`, `li`, `span` and `button` give `pointerdown`, `pointermove`, `pointerup`, `pointercancel` and `lostpointercapture`. A handler reads the event's `clientX`, `clientY`, `pointerType` and `pointerId`, and its own `currentTarget`'s `getBoundingClientRect()`, never another node. With `capture: "pointer"`, a `pointerdown` whose handler gives an action captures the pointer on the element, so its moves come there even outside it; one that gives `null` captures nothing.
+
+A gesture is state. The swipe holds `{ id, startX, dx }`, and `swiped` is true from a swipe's end to the next `pointerdown`:
+
+```ts
+h("li", {
+  key: t.id,
+  class: "track",
+  capture: "pointer",
+  style: { "--swipe-dx": `${s.swipe?.id === t.id ? s.swipe.dx : 0}px` },
+  on: {
+    pointerdown: (e) => e.pointerType === "touch" ? { type: "swipeBegan", id: t.id, x: e.clientX } : null,
+    pointermove: (e) => e.pointerType === "touch" ? { type: "swipeMoved", x: e.clientX } : null,
+    pointerup: (e) =>
+      e.pointerType === "touch" ? { type: "swipeEnded", width: e.currentTarget.getBoundingClientRect().width } : null,
+    pointercancel: { type: "swipeDropped" },
+    click: { type: "opened", id: t.id },
+  },
+}, t.title);
+```
+
+```ts
+case "swipeBegan": return { ...s, swiped: false, swipe: { id: a.id, startX: a.x, dx: 0 } };
+case "swipeMoved": return s.swipe ? { ...s, swipe: { ...s.swipe, dx: Math.min(0, a.x - s.swipe.startX) } } : s;
+case "swipeEnded": {
+  if (!s.swipe) return s;
+  const { id, dx } = s.swipe;
+  const tracks = -dx > a.width / 3 ? s.tracks.filter((t) => t.id !== id) : s.tracks;
+  return { ...s, tracks, swipe: null, swiped: dx !== 0 };
+}
+case "swipeDropped": return { ...s, swipe: null };
+case "opened": return s.swiped ? s : { ...s, open: a.id };
+```
+
+```css
+.track { touch-action: pan-y; translate: var(--swipe-dx) 0; }
+```
+
+Only touch swipes; a mouse gives nothing, so it neither captures nor draws. A move carries where the finger is, not how far it went, so a move that comes before the draw loses nothing. Past a third of the row's width, the end removes the row, and short of it the row snaps back. `touch-action: pan-y` leaves a vertical move to the browser, which scrolls and gives `pointercancel`, and that drops the swipe. The browser may still give a click after a swipe; the state ignores it until the next `pointerdown`.
+
 ## Use it in a project
 
 A project has its own copy of utsikt's files, at a tag, and commits it. Run this in the project's git repo. `<utsikt>` is a clone of utsikt that has the tag, and `<dir>` is an existing directory, where `src` and `tests` are made if they are missing:
