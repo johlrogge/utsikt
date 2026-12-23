@@ -2,7 +2,14 @@
 // when there is no key. A matched node is kept, and moved if needed, never recreated.
 
 import { closed, keyed, type Opened } from "./overlay.js";
-import type { Element, SvgTags, Tag, Tagged, View } from "./view.js";
+import {
+  type Element,
+  type SvgTags,
+  type Tag,
+  type Tagged,
+  toggles,
+  type View,
+} from "./view.js";
 
 /** The part of the DOM the reconciler uses. */
 export interface HostNode {
@@ -242,7 +249,7 @@ export function renderer<A extends Tagged>(
     // still knows of all the attributes the node may have.
     mounted.attrs = { ...mounted.attrs, ...attrs };
     for (const name of Object.keys(mounted.attrs)) {
-      writeAttr(mounted.node, name, attrs[name] ?? false);
+      writeAttr(mounted.node, name, attrs[name]);
     }
     mounted.attrs = attrs;
   }
@@ -334,17 +341,24 @@ function elements<A extends Tagged>(
 function writeAttr(
   node: HostElement,
   name: string,
-  value: string | number | boolean,
+  value: string | number | undefined,
 ): void {
   // A value left out is cleared, the one value a file field takes.
   if (name === "value") {
     const field = node as HostElement & { value: string };
-    const wanted = value === false ? "" : String(value);
+    const wanted = String(value ?? "");
     if (field.value !== wanted) field.value = wanted;
     return;
   }
-  const wanted = value === false ? null : value === true ? "" : String(value);
+  const wanted = value === undefined || isOff(name, value)
+    ? null
+    : String(value);
   if (node.getAttribute(name) === wanted) return;
   if (wanted === null) node.removeAttribute(name);
   else node.setAttribute(name, wanted);
+}
+
+function isOff(name: string, value: string | number): boolean {
+  return Object.hasOwn(toggles, name) &&
+    toggles[name as keyof typeof toggles] === value;
 }

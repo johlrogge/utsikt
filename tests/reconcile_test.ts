@@ -104,17 +104,38 @@ Deno.test("a view that already matches moves nothing", () => {
 
 Deno.test("attributes are set, changed and removed", () => {
   const { root, render } = setup();
-  const button = (disabled: boolean, id?: string) =>
+  const button = (disabled: "enabled" | "disabled", id?: string) =>
     h("button", { type: "button", disabled, ...(id ? { id } : {}) });
-  render([button(true, "x")]);
+  render([button("disabled", "x")]);
   const [node] = root.all("button");
   assert.deepEqual([...node!.attributes], [
     ["type", "button"],
-    ["disabled", ""],
+    ["disabled", "disabled"],
     ["id", "x"],
   ]);
-  render([button(false)]);
+  render([button("enabled")]);
   assert.deepEqual([...node!.attributes], [["type", "button"]]);
+});
+
+Deno.test("the word for off removes an attribute, and only for its own attribute", () => {
+  const { root, render } = setup();
+  const field = (readonly: "readonly" | "editable", title: string) =>
+    h("input", { name: "t", value: "", readonly, title });
+  render([field("readonly", "enabled")]);
+  const [node] = root.all("input");
+  assert.equal(node!.getAttribute("readonly"), "readonly");
+  assert.equal(node!.getAttribute("title"), "enabled");
+  render([field("editable", "editable")]);
+  assert.equal(node!.getAttribute("readonly"), null);
+  assert.equal(node!.getAttribute("title"), "editable");
+});
+
+Deno.test("a value that is its attribute's name is written as it is", () => {
+  const { root, render } = setup();
+  render([h("input", { name: "name", value: "", title: "title" })]);
+  const [node] = root.all("input");
+  assert.equal(node!.getAttribute("name"), "name");
+  assert.equal(node!.getAttribute("title"), "title");
 });
 
 Deno.test("a data attribute reaches the node", () => {
@@ -241,15 +262,15 @@ Deno.test("with no field left beside it, the focus goes one level up", () => {
 
 Deno.test("a disabled button can't take the focus, and nothing focusable leaves none", () => {
   const { doc, root, render } = setup();
-  const button = (disabled: boolean) =>
+  const button = (disabled: "enabled" | "disabled") =>
     h("button", { type: "button", key: "b", disabled }, "send");
-  render([item("a"), button(true)]);
+  render([item("a"), button("disabled")]);
   root.all("textarea")[0]!.type("x");
-  render([button(true)]);
+  render([button("disabled")]);
   assert.equal(doc.activeElement, null);
-  render([item("a"), button(false)]);
+  render([item("a"), button("enabled")]);
   root.all("textarea")[0]!.type("x");
-  render([button(false)]);
+  render([button("enabled")]);
   assert.equal(doc.activeElement, root.all("button")[0]);
 });
 
@@ -302,7 +323,7 @@ Deno.test("a form submits by its action, and never loads a page", () => {
     h(
       "form",
       { on: { submit: () => submit } },
-      h("input", { name: "user", value: "", required: true }),
+      h("input", { name: "user", value: "", required: "required" }),
       h("button", { type: "submit" }, "Save"),
     );
   render([form({ type: "pressed", id: 1 })]);
@@ -365,17 +386,17 @@ Deno.test("a form behind a modal loads no page and gives no action", () => {
 
 Deno.test("details open and close from the state, and tell when toggled", () => {
   const { root, actions, render } = setup();
-  const details = (open: boolean) =>
+  const details = (open: "open" | "closed") =>
     h("details", {
       open,
       on: {
         toggle: (e) => ({ type: "typed", text: String(e.currentTarget.open) }),
       },
     }, h("summary", {}, "More"));
-  render([details(true)]);
+  render([details("open")]);
   const [node] = root.all("details");
-  assert.equal(node!.getAttribute("open"), "");
-  render([details(false)]);
+  assert.equal(node!.getAttribute("open"), "open");
+  render([details("closed")]);
   assert.equal(node!.getAttribute("open"), null);
   node!.fire("toggle", { currentTarget: { open: true } });
   assert.deepEqual(actions, [{ type: "typed", text: "true" }]);
@@ -415,7 +436,7 @@ export function typedPerTag(): void {
       type: "text",
       name: "user",
       value: "",
-      required: true,
+      required: "required",
       pattern: "[a-z]+",
       title: "Lower case letters",
       spellcheck: "false",
@@ -431,7 +452,7 @@ export function typedPerTag(): void {
       type: "file",
       name: "music",
       accept: ".flac",
-      multiple: true,
+      multiple: "multiple",
     }),
     h("button", { type: "submit" }, "Save"),
   );
@@ -441,6 +462,24 @@ export function typedPerTag(): void {
   h("input", { type: "file", name: "f", value: "" });
   // @ts-expect-error a text field has a value
   h("input", { type: "text", name: "t" });
+  // @ts-expect-error an attribute that is on or off takes words, not booleans
+  h("button", { type: "button", disabled: true });
+  // @ts-expect-error each attribute has its own words
+  h("input", { name: "t", value: "", readonly: "disabled" });
+  // MDMA's file field, off while a batch uploads.
+  h("input", {
+    type: "file",
+    name: "tracks",
+    multiple: "multiple",
+    accept: "audio/*",
+    disabled: "disabled",
+  });
+  h("input", {
+    name: "t",
+    value: "",
+    disabled: "enabled",
+    required: "optional",
+  });
   // @ts-expect-error spellcheck is text, since a missing one means on
   h("input", { name: "t", value: "", spellcheck: false });
   // A description list.

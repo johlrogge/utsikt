@@ -122,7 +122,7 @@ h(
     type: "text",
     name: "user",
     value: s.user,
-    required: true,
+    required: "required",
     autocomplete: "username",
     on: { input: (e) => ({ type: "typed", text: e.currentTarget.value }) },
   }),
@@ -136,6 +136,8 @@ h(
   h("button", { type: "submit" }, "Save"),
 );
 ```
+
+An attribute that is on or off takes two words, never `true` and `false`: its own name for on, and a word for off. `disabled` is `"disabled"` or `"enabled"`, `readonly` is `"readonly"` or `"editable"`, `required` is `"required"` or `"optional"`, `multiple` is `"multiple"` or `"single"`, and `open` on `details` is `"open"` or `"closed"`.
 
 A file field has no `value`, since browsers throw on writing one. To clear its choice after a save, change its `key`, here a count of uploads in the state: the field is made anew.
 

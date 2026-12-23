@@ -55,6 +55,21 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.10.0
+
+- **Changed:** an attribute that is on or off takes two words instead of a boolean: its own name for on, and a word for off. Text and file inputs take `disabled`.
+- **Breaks:** every `true` or `false` given to one of these attributes, which no longer compiles:
+
+| Attribute | On (was `true`) | Off (was `false`) |
+| --- | --- | --- |
+| `disabled` | `"disabled"` | `"enabled"` |
+| `readonly` | `"readonly"` | `"editable"` |
+| `required` | `"required"` | `"optional"` |
+| `multiple` | `"multiple"` | `"single"` |
+| `open`, on `details` | `"open"` | `"closed"` |
+
+- **In your code:** run `just check` and change each line it names, with the table. A boolean in the state becomes a word where it reaches the view, as in `disabled: s.uploading ? "disabled" : "enabled"`, or the state keeps the word itself. `aria-*` states and `spellcheck` keep HTML's own `"true"` and `"false"`. Reading the node, as `e.currentTarget.open` in a `toggle`, still gives the browser's boolean.
+
 ### v0.9.0
 
 - **Changed:** forms. The tag `form` needs an `on.submit` action, and utsikt always prevents its default, so Enter saves and a page never loads. `button` takes `type: "submit"`. A text `input` takes `type` (`"text"` or `"password"`), `required`, `pattern`, `title`, `spellcheck` (`"true"` or `"false"`) and the `autocomplete` values `"username"`, `"current-password"` and `"new-password"`. An `input` with `type: "file"` takes `accept`, `multiple` and `required`, has no `value`, and gives `change`.
