@@ -12,7 +12,8 @@ type Value = string | number;
 
 /**
  * The attributes that are on or off, each with the word that means off. The word that
- * means on is the attribute's own name, as in `disabled: "disabled"`.
+ * means on is the attribute's own name, as in `disabled: "disabled"`. Read by
+ * reconcile.ts; a page writes the words, never this table.
  */
 export const toggles = {
   disabled: "enabled",

@@ -110,7 +110,7 @@ Deno.test("attributes are set, changed and removed", () => {
   const [node] = root.all("button");
   assert.deepEqual([...node!.attributes], [
     ["type", "button"],
-    ["disabled", ""],
+    ["disabled", "disabled"],
     ["id", "x"],
   ]);
   render([button("enabled")]);
@@ -123,11 +123,19 @@ Deno.test("the word for off removes an attribute, and only for its own attribute
     h("input", { name: "t", value: "", readonly, title });
   render([field("readonly", "enabled")]);
   const [node] = root.all("input");
-  assert.equal(node!.getAttribute("readonly"), "");
+  assert.equal(node!.getAttribute("readonly"), "readonly");
   assert.equal(node!.getAttribute("title"), "enabled");
   render([field("editable", "editable")]);
   assert.equal(node!.getAttribute("readonly"), null);
   assert.equal(node!.getAttribute("title"), "editable");
+});
+
+Deno.test("a value that is its attribute's name is written as it is", () => {
+  const { root, render } = setup();
+  render([h("input", { name: "name", value: "", title: "title" })]);
+  const [node] = root.all("input");
+  assert.equal(node!.getAttribute("name"), "name");
+  assert.equal(node!.getAttribute("title"), "title");
 });
 
 Deno.test("a data attribute reaches the node", () => {
@@ -387,7 +395,7 @@ Deno.test("details open and close from the state, and tell when toggled", () => 
     }, h("summary", {}, "More"));
   render([details("open")]);
   const [node] = root.all("details");
-  assert.equal(node!.getAttribute("open"), "");
+  assert.equal(node!.getAttribute("open"), "open");
   render([details("closed")]);
   assert.equal(node!.getAttribute("open"), null);
   node!.fire("toggle", { currentTarget: { open: true } });

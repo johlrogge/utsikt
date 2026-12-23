@@ -352,8 +352,6 @@ function writeAttr(
   }
   const wanted = value === undefined || isOff(name, value)
     ? null
-    : name === value
-    ? ""
     : String(value);
   if (node.getAttribute(name) === wanted) return;
   if (wanted === null) node.removeAttribute(name);
