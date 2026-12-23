@@ -64,32 +64,24 @@ export interface HostDocument {
 
 /** Makes the observers for `watch`, one of each per renderer, on first use. */
 export interface HostObservers {
-  resize(seen: (entries: readonly Resized[]) => void): HostObserver;
-  intersect(seen: (entries: readonly Intersected[]) => void): HostObserver;
+  resize(
+    seen: (entries: readonly { target: object; contentRect: Size }[]) => void,
+  ): HostObserver;
+  intersect(
+    seen: (
+      entries: readonly { target: object; isIntersecting: boolean }[],
+    ) => void,
+  ): HostObserver;
 }
 
 export interface HostObserver {
-  observe(node: HostElement): void;
-  unobserve(node: HostElement): void;
+  observe(node: HostNode): void;
+  unobserve(node: HostNode): void;
 }
 
-/** The part of a ResizeObserverEntry that the renderer reads. */
-export interface Resized {
-  readonly target: object;
-  readonly contentRect: Size;
-}
-
-/** The part of an IntersectionObserverEntry that the renderer reads. */
-export interface Intersected {
-  readonly target: object;
-  readonly isIntersecting: boolean;
-}
-
-// In a browser, every HostElement the renderer observes is an Element.
 const browserObservers: HostObservers = {
-  resize: (seen) => new ResizeObserver(seen) as unknown as HostObserver,
-  intersect: (seen) =>
-    new IntersectionObserver(seen) as unknown as HostObserver,
+  resize: (seen) => new ResizeObserver(seen),
+  intersect: (seen) => new IntersectionObserver(seen),
 };
 
 /** The namespace of each tag that doesn't have the root's. */
@@ -129,6 +121,11 @@ interface MountedElement<A extends Tagged> {
   style: Style;
   children: readonly Mounted<A>[];
 }
+
+/** An entry that an observer of the kind gives. */
+type Entry<K extends keyof HostObservers> = Parameters<
+  Parameters<HostObservers[K]>[0]
+>[0][number];
 
 type Open<A extends Tagged> = Opened<HostNode, MountedElement<A>>;
 
@@ -193,24 +190,23 @@ export function renderer<A extends Tagged>(
   // The elements whose view has `resized` or `shown`, each observed until it is
   // removed or the field goes away, so a page drawn empty leaves nothing observed.
   const observers = doc.observers ?? browserObservers;
-  const resizing = watching<Resized>(
-    (seen) => observers.resize(seen),
-    (m, entry) => {
-      const { width, height } = entry.contentRect;
-      return m.watch?.resized?.({ width, height }) ?? null;
-    },
+  const resizing = watching(
+    "resize",
+    (m, { contentRect: { width, height } }) =>
+      m.watch?.resized?.({ width, height }) ?? null,
   );
-  const showing = watching<Intersected>(
-    (seen) => observers.intersect(seen),
+  const showing = watching(
+    "intersect",
     (m, entry) => entry.isIntersecting ? m.watch?.shown ?? null : null,
   );
-  function watching<E extends { readonly target: object }>(
-    make: (seen: (entries: readonly E[]) => void) => HostObserver,
-    actionOf: (mounted: MountedElement<A>, entry: E) => A | null,
+  function watching<K extends keyof HostObservers>(
+    kind: K,
+    actionOf: (mounted: MountedElement<A>, entry: Entry<K>) => A | null,
   ): (mounted: MountedElement<A>, on: boolean) => void {
     const nodes = new Map<object, MountedElement<A>>();
     let observer: HostObserver | null = null;
-    const seen = (entries: readonly E[]) => {
+    // An entry may be for a node that an earlier entry's action has drawn away.
+    const seen = (entries: readonly Entry<K>[]) => {
       for (const entry of entries) {
         const mounted = nodes.get(entry.target);
         const action = mounted ? actionOf(mounted, entry) : null;
@@ -219,7 +215,7 @@ export function renderer<A extends Tagged>(
     };
     return (mounted, on) => {
       if (on === nodes.has(mounted.node)) return;
-      observer ??= make(seen);
+      observer ??= observers[kind](seen);
       if (on) nodes.set(mounted.node, mounted);
       else nodes.delete(mounted.node);
       observer[on ? "observe" : "unobserve"](mounted.node);
@@ -460,9 +456,7 @@ export function renderer<A extends Tagged>(
         lost = [...trail, { parent, before: at - 1, after: at }];
       }
       parent.node.removeChild(child.node);
-      if ("children" in child) {
-        for (const gone of elements(child)) watch(gone, undefined);
-      }
+      if ("children" in child) elements(child).forEach((m) => watch(m, {}));
     }
     place(parent.node, children.map((child) => child.node));
     parent.children = children;

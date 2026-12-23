@@ -243,7 +243,10 @@ export interface Size {
 export interface Watch<A extends Tagged> {
   /** When it is first observed, and whenever its size changes. */
   readonly resized?: (size: Size) => A | null;
-  /** When it comes into view, not when it leaves. A new node, as for a new key, anew. */
+  /**
+   * When it comes into view, not when it leaves; when first observed if in view. A
+   * new node, as for a new key, or `shown` dropped and put back, is observed anew.
+   */
   readonly shown?: A;
 }
 

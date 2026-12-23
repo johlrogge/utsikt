@@ -196,7 +196,7 @@ h("ul", {
 }, rows);
 ```
 
-`shown` comes when the element comes into view, not when it leaves. A line that stays in view gives it again only as a new node, so a load-more line takes the page count as its `key`:
+`shown` comes when the element comes into view, and when it is first observed in view, not when it leaves. A line that stays in view gives it again only as a new node, so a load-more line takes the page count as its `key`:
 
 ```ts
 h("p", {
@@ -206,7 +206,7 @@ h("p", {
 }, "Loading…");
 ```
 
-An element is observed while its view has the field, so one that is removed, or a page drawn empty, leaves nothing observed. A `HostDocument` may give its own `observers`, as `tests/dom.ts` does: there `doc.resize(el, size)` and `doc.show(el)` play the browser's part.
+An element is observed while its view has the field, so one that is removed, or a page drawn empty, leaves nothing observed. A `shown` that the view drops and puts back is observed anew, so it comes again if the element is in view. A `HostDocument` may give its own `observers`, as `tests/dom.ts` does: there `doc.resize(el, size)`, `doc.show(el)` and `doc.deliver()` play the browser's part, and a newly observed element tells its `size` and `inView` at the next of them.
 
 ## Use it in a project
 

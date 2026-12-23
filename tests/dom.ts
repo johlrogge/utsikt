@@ -11,8 +11,6 @@ import type {
   HostObserver,
   HostObservers,
   HostText,
-  Intersected,
-  Resized,
 } from "../src/reconcile.ts";
 import type { Size } from "../src/view.ts";
 
@@ -41,6 +39,9 @@ export class FakeElement extends FakeNode implements HostElement {
   readonly children: FakeNode[] = [];
   readonly attributes = new Map<string, string>();
   readonly listeners: Listeners = [];
+  /** The size of its content box, and whether it is in view, for the observers. */
+  size: Size = { width: 0, height: 0 };
+  inView = false;
   /** Custom properties, as `style.setProperty` leaves them. */
   readonly style = new FakeStyle();
   /** How often `value` was written by the page, as opposed to `type`. */
@@ -238,15 +239,37 @@ export interface FakeEvent {
   stopImmediatePropagation(): void;
 }
 
-/** An observer that tells only when a test calls `resize` or `show` on the document. */
+type Entry<K extends keyof HostObservers> = Parameters<
+  Parameters<HostObservers[K]>[0]
+>[0][number];
+
+/**
+ * As in a browser, an observer tells of a node when it starts to observe it, and then
+ * when what it tells changes, in one batch per `deliver`.
+ */
 export class FakeObserver<E> implements HostObserver {
-  readonly nodes = new Set<HostElement>();
-  constructor(readonly seen: (entries: readonly E[]) => void) {}
-  observe(node: HostElement): void {
-    this.nodes.add(node);
+  // What it last told of each node, as JSON, and "" before it told anything.
+  readonly #told = new Map<HostNode, string>();
+  constructor(
+    readonly seen: (entries: readonly E[]) => void,
+    readonly entryOf: (el: FakeElement) => E,
+  ) {}
+  get nodes(): HostNode[] {
+    return [...this.#told.keys()];
   }
-  unobserve(node: HostElement): void {
-    this.nodes.delete(node);
+  observe(node: HostNode): void {
+    if (!this.#told.has(node)) this.#told.set(node, "");
+  }
+  unobserve(node: HostNode): void {
+    this.#told.delete(node);
+  }
+  deliver(): void {
+    const entries = [...this.#told].flatMap(([el, told]) => {
+      const entry = this.entryOf(el as FakeElement);
+      const now = JSON.stringify({ ...entry, target: null });
+      return now === told ? [] : (this.#told.set(el, now), [entry]);
+    });
+    if (entries.length > 0) this.seen(entries);
   }
 }
 
@@ -263,45 +286,38 @@ export class FakeDocument implements HostDocument {
   readonly listeners: Listeners = [];
   /** The listeners added with `{ capture: true }`, which get an event first. */
   readonly capturing: Listeners = [];
-  /** Every observer made, of each kind. */
-  readonly resizers: FakeObserver<Resized>[] = [];
-  readonly intersectors: FakeObserver<Intersected>[] = [];
-  readonly #inView = new Set<FakeElement>();
+  /** The last observer made of each kind. */
+  resizer: FakeObserver<Entry<"resize">> | undefined;
+  intersector: FakeObserver<Entry<"intersect">> | undefined;
   readonly observers: HostObservers = {
-    resize: (seen) => made(this.resizers, new FakeObserver(seen)),
-    intersect: (seen) => made(this.intersectors, new FakeObserver(seen)),
+    resize: (seen) =>
+      this.resizer = new FakeObserver<Entry<"resize">>(seen, (el) => ({
+        target: el,
+        contentRect: el.size,
+      })),
+    intersect: (seen) =>
+      this.intersector = new FakeObserver<Entry<"intersect">>(seen, (el) => ({
+        target: el,
+        isIntersecting: el.inView,
+      })),
   };
 
-  /** The nodes that some observer of the kind observes. */
-  observed(kind: "resize" | "intersect"): HostElement[] {
-    const all = kind === "resize" ? this.resizers : this.intersectors;
-    return [...new Set(all.flatMap((o) => [...o.nodes]))];
+  /** What a browser does after a draw: the observers tell what changed. */
+  deliver(): void {
+    this.resizer?.deliver();
+    this.intersector?.deliver();
   }
 
   /** What a browser does when the content box of `el` changes size. */
   resize(el: FakeElement, size: Size): void {
-    for (const o of this.resizers) {
-      if (o.nodes.has(el)) o.seen([{ target: el, contentRect: size }]);
-    }
+    el.size = size;
+    this.deliver();
   }
 
-  /** What a user does: scroll `el` into view. Already in view, nothing happens. */
-  show(el: FakeElement): void {
-    this.#intersect(el, true);
-  }
-
-  /** What a user does: scroll `el` out of view. */
-  hide(el: FakeElement): void {
-    this.#intersect(el, false);
-  }
-
-  #intersect(el: FakeElement, isIntersecting: boolean): void {
-    if (this.#inView.has(el) === isIntersecting) return;
-    if (isIntersecting) this.#inView.add(el);
-    else this.#inView.delete(el);
-    for (const o of this.intersectors) {
-      if (o.nodes.has(el)) o.seen([{ target: el, isIntersecting }]);
-    }
+  /** What a user does: scroll `el` into view, or out of it. */
+  show(el: FakeElement, inView = true): void {
+    el.inView = inView;
+    this.deliver();
   }
 
   addEventListener(
@@ -402,9 +418,4 @@ export class FakeDocument implements HostDocument {
   createTextNode(data: string): FakeText {
     return new FakeText(data);
   }
-}
-
-function made<O>(list: O[], observer: O): O {
-  list.push(observer);
-  return observer;
 }
