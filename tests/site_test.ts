@@ -89,6 +89,45 @@ Deno.test("a broken view is reported under the example, and the next good draw c
   assert.match(demo.text, /^Word 1 of 3: state/);
 });
 
+Deno.test("the dialog keeps Tab inside and gives the focus back; the menu closes outside", () => {
+  const { doc, flush, byId, button } = openPage();
+  const demo = byId("confirm-demo");
+  const status = () => demo.all("p")[0]!;
+  const open = (text: string) => {
+    button(demo, text).focus();
+    button(demo, text).click();
+    flush();
+  };
+  open("Update all…");
+  assert.equal(doc.activeElement, button(demo, "Cancel"));
+  doc.press("Tab");
+  assert.equal(doc.activeElement, button(demo, "Update all"));
+  doc.press("Tab");
+  assert.equal(doc.activeElement, button(demo, "Cancel"));
+  button(demo, "More").click();
+  doc.press("Escape");
+  flush();
+  assert.equal(demo.all("h2").length, 0);
+  assert.equal(doc.activeElement, button(demo, "Update all…"));
+
+  open("More");
+  assert.equal(doc.activeElement, button(demo, "Rename"));
+  status().click();
+  flush();
+  assert.equal(button(demo, "Rename"), undefined);
+  assert.equal(doc.activeElement, button(demo, "More"));
+  open("More");
+  button(demo, "More").click();
+  flush();
+  assert.equal(button(demo, "Rename"), undefined);
+
+  open("Update all…");
+  button(demo, "Update all").click();
+  flush();
+  assert.equal(status().text, "Chose Update all.");
+  assert.equal(doc.activeElement, button(demo, "Update all…"));
+});
+
 Deno.test("the API leaves private entries out, in the order of the source", () => {
   const text = [
     "Defined in file:///x/src/a.ts:9:1",

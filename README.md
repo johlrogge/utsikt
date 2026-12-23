@@ -79,6 +79,37 @@ start({ init, update, view: page }, {
 
 If `update` or `page` throws, the page keeps its last good state and screen, and tries again on the next action. The error goes to the host's `report`, if it has one, or else to `console.error`.
 
+## Dialogs and menus
+
+The page's state says what is open, and the view marks the element with `overlay`, on a `div` or a `section`, with the action that closes it:
+
+```ts
+s.confirming
+  ? h(
+    "div",
+    {
+      role: "alertdialog",
+      "aria-modal": "true",
+      "aria-labelledby": "ua-t",
+      overlay: { kind: "modal", close: { type: "cancelled" } },
+    },
+    h("h2", { id: "ua-t" }, "Update all modules?"),
+    h("button", { type: "button", on: { click: { type: "cancelled" } } }, "Cancel"),
+    h("button", { type: "button", on: { click: { type: "confirmed" } } }, "Update all"),
+  )
+  : null;
+```
+
+When the view has it, utsikt:
+
+- gives the focus to the first element in it that can have it, so put Cancel first;
+- gives the `close` action on Esc, for the top overlay only, unless a field inside it already turned that Esc into an action;
+- in a `modal`, keeps Tab and Shift+Tab inside, and ignores the events of the page behind it;
+- in a `menu`, gives `close` on a click outside it;
+- when the view leaves it out, gives the focus back to the element that had it when it opened, if the focus was inside.
+
+A click on the button that opens a menu comes before the click outside, so closing must be safe to do twice. How an overlay looks, and its backdrop, belong to the page's CSS; utsikt draws none.
+
 ## Use it in a project
 
 A project has its own copy of utsikt's files, at a tag, and commits it. Run this in the project's git repo. `<utsikt>` is a clone of utsikt that has the tag, and `<dir>` is an existing directory, where `src` and `tests` are made if they are missing:

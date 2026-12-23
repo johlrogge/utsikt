@@ -4,6 +4,7 @@
 
 import { start } from "./app.js";
 import { broken } from "./broken.js";
+import { confirm } from "./confirm.js";
 import { counter } from "./counter.js";
 import { api, type Module, sources } from "./data.js";
 import { mount, type Place } from "./host.js";
@@ -55,6 +56,16 @@ const examples: readonly Example[] = [
     about: "Press Break, then try the buttons on the screen that stayed.",
     file: "broken.ts",
     mount: (place) => mount(broken, place),
+  },
+  {
+    id: "confirm",
+    title: "A dialog and a menu",
+    about:
+      "Press Update all… and Tab around: the focus stays in the dialog. Esc or " +
+      "Cancel closes it, and the focus goes back to the button. Open More, and " +
+      "click anywhere outside it to close it.",
+    file: "confirm.ts",
+    mount: (place) => mount(confirm, place),
   },
 ];
 

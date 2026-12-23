@@ -27,8 +27,16 @@ Deno.test("h gives plain data, with nested lists flattened and null left out", (
       key: undefined,
       attrs: { class: "x" },
       on: {},
+      overlay: undefined,
       children: [
-        { tag: "li", key: 1, attrs: {}, on: {}, children: ["a"] },
+        {
+          tag: "li",
+          key: 1,
+          attrs: {},
+          on: {},
+          overlay: undefined,
+          children: ["a"],
+        },
         "b",
       ],
     },

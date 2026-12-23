@@ -1,6 +1,7 @@
 // Makes a node tree match a view. Nodes are matched by tag and key, or by tag and order
 // when there is no key. A matched node is kept, and moved if needed, never recreated.
 
+import { closed, keyed, type Opened } from "./overlay.js";
 import type { Element, SvgTags, Tag, Tagged, View } from "./view.js";
 
 /** The part of the DOM the reconciler uses. */
@@ -27,6 +28,8 @@ export interface HostElement extends HostNode {
 
 export interface HostDocument {
   readonly activeElement: HostNode | null;
+  /** For Esc and Tab in an overlay, and a click outside a menu. */
+  addEventListener(type: string, listener: (event: Event) => void): void;
   createElementNS(namespace: string | null, tag: string): HostElement;
   createTextNode(data: string): HostText;
 }
@@ -63,8 +66,11 @@ interface MountedElement<A extends Tagged> {
   readonly listening: Set<string>;
   attrs: Element<A>["attrs"];
   on: Element<A>["on"];
+  overlay: Element<A>["overlay"];
   children: readonly Mounted<A>[];
 }
+
+type Open<A extends Tagged> = Opened<HostNode, MountedElement<A>>;
 
 /** Returns a function that makes the children of `root` match the views it is given. */
 export function renderer<A extends Tagged>(
@@ -76,12 +82,64 @@ export function renderer<A extends Tagged>(
   // Where the draw is, and where the node with the focus was if the draw removed it.
   let trail: Place<A>[] = [];
   let lost: Place<A>[] | null = null;
+  // The open overlays, the top one last, and those that this draw opened.
+  let stack: Open<A>[] = [];
+  let opened: Open<A>[] = [];
+  // The events that a node's own listener turned into an action.
+  const handled = new WeakSet<Event>();
+  doc.addEventListener("keydown", onKeydown);
+  doc.addEventListener("click", (event) => {
+    const menu = stack.at(-1)?.mounted;
+    const inside = menu?.node.contains(event.target as HostNode | null);
+    if (menu?.overlay?.kind === "menu" && !inside) {
+      dispatch(menu.overlay.close);
+    }
+  });
   return (views) => {
     trail = [];
+    opened = [];
     patchChildren(top, views);
-    if (lost && !root.contains(doc.activeElement)) refocus(lost);
+    const { kept, dropped } = closed(
+      stack,
+      (e) => root.contains(e.mounted.node),
+    );
+    stack = kept;
+    if (lost && !root.contains(doc.activeElement)) {
+      if (!dropped.toReversed().some(focusOpener)) refocus(lost);
+    }
     lost = null;
+    const last = opened.at(-1);
+    if (last) focusFirst(last.mounted);
   };
+
+  function focusOpener({ opener }: Open<A>): boolean {
+    if (!opener || !root.contains(opener)) return false;
+    (opener as HostElement).focus();
+    return doc.activeElement === opener;
+  }
+
+  function onKeydown(event: Event): void {
+    const open = stack.at(-1)?.mounted;
+    if (!open?.overlay || handled.has(event)) return;
+    const key = keyed(event as KeyboardEvent, open.overlay);
+    if (key?.type === "close") dispatch(open.overlay.close);
+    if (key?.type !== "tab") return;
+    event.preventDefault();
+    const order = elements(open);
+    const at = order.findIndex((m) => m.node === doc.activeElement);
+    if (at < 0) return void focusFirst(open);
+    for (let step = 1; step <= order.length; step++) {
+      const next = order[(at + key.by * step + order.length) % order.length]!;
+      next.node.focus();
+      if (doc.activeElement !== order[at]!.node) return;
+    }
+  }
+
+  // While a modal is open, the page behind it gives no actions, even with a menu on top.
+  function behind(node: HostNode): boolean {
+    const modal = stack.findLast((e) => e.mounted.overlay?.kind === "modal");
+    return modal !== undefined && !modal.mounted.node.contains(node);
+  }
 
   // The browser would put the focus on the body. Instead it goes to the nearest element
   // that can have it: after the place, then before it, and then the same one level up.
@@ -112,6 +170,7 @@ export function renderer<A extends Tagged>(
       listening: new Set(),
       attrs: {},
       on: {},
+      overlay: undefined,
       children: [],
     };
   }
@@ -122,7 +181,16 @@ export function renderer<A extends Tagged>(
       return { identity, node: doc.createTextNode(view) };
     }
     const namespace = namespaces[view.tag] ?? root.namespaceURI;
-    return emptyElement(identity, doc.createElementNS(namespace, view.tag));
+    const mounted = emptyElement(
+      identity,
+      doc.createElementNS(namespace, view.tag),
+    );
+    if (view.overlay) {
+      const open = { mounted, opener: doc.activeElement };
+      stack.push(open);
+      opened.push(open);
+    }
+    return mounted;
   }
 
   function patch(mounted: Mounted<A>, view: View<A>): void {
@@ -136,6 +204,7 @@ export function renderer<A extends Tagged>(
     patchChildren(element, view.children);
     patchAttrs(element, view.attrs);
     patchEvents(element, view.on);
+    element.overlay = view.overlay;
   }
 
   function patchAttrs(
@@ -162,11 +231,14 @@ export function renderer<A extends Tagged>(
       if (mounted.listening.has(type)) continue;
       mounted.listening.add(type);
       mounted.node.addEventListener(type, (event) => {
+        if (behind(mounted.node)) return;
         const handler = mounted.on[type];
         const action = typeof handler === "function"
           ? handler(event as never)
           : handler;
-        if (action) dispatch(action);
+        if (!action) return;
+        handled.add(event);
+        dispatch(action);
       });
     }
   }
@@ -209,9 +281,23 @@ export function renderer<A extends Tagged>(
   }
 }
 
+// An overlay is not the plain element it replaces: opening one creates its node.
 function identityOf(view: View<Tagged>): string {
   if (typeof view === "string") return "text";
-  return view.key === undefined ? view.tag : `${view.tag} ${view.key}`;
+  const tag = view.overlay ? `${view.tag}!${view.overlay.kind}` : view.tag;
+  return view.key === undefined ? tag : `${tag} ${view.key}`;
+}
+
+/** The element and every element below it, in document order. */
+function elements<A extends Tagged>(
+  mounted: MountedElement<A>,
+): MountedElement<A>[] {
+  return [
+    mounted,
+    ...mounted.children.flatMap((child) =>
+      "children" in child ? elements(child) : []
+    ),
+  ];
 }
 
 // Compares with the node, not with the previous view: what the user typed is on the node
