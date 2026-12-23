@@ -1,5 +1,5 @@
 ---
-status: open
+status: doing
 ---
 
 # A keydown that gives an action stops the key's default
@@ -21,3 +21,5 @@ Recommendation: explicit, for the same reason as capture: nothing a page didn't 
 - A README line under focusable rows.
 
 Size: about 5 lines in `src`, a few in `tests/dom.ts` if `defaultPrevented` is missing there.
+
+Decided by the operator (question 869): explicit field.
