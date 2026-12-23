@@ -36,6 +36,8 @@ export class FakeElement extends FakeNode implements HostElement {
   readonly children: FakeNode[] = [];
   readonly attributes = new Map<string, string>();
   readonly listeners: Listeners = [];
+  /** Custom properties, as `style.setProperty` leaves them. */
+  readonly style = new FakeStyle();
   /** How often `value` was written by the page, as opposed to `type`. */
   valueWrites = 0;
   #value = "";
@@ -147,6 +149,22 @@ export class FakeElement extends FakeNode implements HostElement {
         ? [...(child.tag === tag ? [child] : []), ...child.all(tag)]
         : []
     );
+  }
+}
+
+/** The custom properties of an element. */
+export class FakeStyle {
+  readonly properties = new Map<string, string>();
+  getPropertyValue(name: string): string {
+    return this.properties.get(name) ?? "";
+  }
+  setProperty(name: string, value: string): void {
+    this.properties.set(name, value);
+  }
+  removeProperty(name: string): string {
+    const value = this.getPropertyValue(name);
+    this.properties.delete(name);
+    return value;
   }
 }
 

@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 ---
 
 # A cover image with a placeholder: `style` or a class, `aria-hidden`, and `img` `error`
@@ -15,3 +15,5 @@ MDMA's Recordings rows (modular-digital-music-array#273, next) show a cover, or 
 - The placeholder's look reaches the page: either a typed custom property (such as `style` limited to `--name: value`) or classes only.
 
 Design is open: whether utsikt takes a `style` at all, which goes against keeping the look in the page's CSS.
+
+Decided by the operator (question 766): custom properties only. Done: `style?: { "--name": value }` on every element, written with `style.setProperty` so a value can't add properties of its own; `"aria-hidden": "true"`; `img` gives `error`. `HostElement` has a `style`, and an element made by `h` a `style` field.

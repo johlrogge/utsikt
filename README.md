@@ -134,6 +134,22 @@ h("button", {
 
 Only one menu is open at a time, so one anchor name will do. It needs Chrome 125, Safari 26 or Firefox 147.
 
+## Values for the CSS
+
+The look belongs to the page's CSS, so `style` takes custom properties only: values for the CSS to read, set with `style.setProperty`, so a `;` in one is only text. A cover with a placeholder worked out from the recording:
+
+```ts
+h("div", {
+  class: "cover",
+  "aria-hidden": "true",
+  style: { "--hue": String(hueOf(r.name)) },
+}, r.cover ? h("img", { src: r.cover, alt: "", on: { error: { type: "coverFailed", id: r.id } } }) : null);
+```
+
+```css
+.cover { background: hsl(var(--hue) 40% 30%); }
+```
+
 ## Forms
 
 A `form` needs a `submit` action, and utsikt always prevents its default, so Enter saves and the page never loads. The browser checks `required` and `pattern` before it submits:

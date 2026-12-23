@@ -4,6 +4,7 @@
 import { closed, keyed, type Opened } from "./overlay.js";
 import {
   type Element,
+  type Style,
   type SvgTags,
   type Tag,
   type Tagged,
@@ -29,6 +30,12 @@ export interface HostElement extends HostNode {
   addEventListener(type: string, listener: (event: Event) => void): void;
   insertBefore(node: HostNode, before: HostNode | null): unknown;
   removeChild(node: HostNode): unknown;
+  /** Custom properties, for the page's CSS. */
+  readonly style: {
+    getPropertyValue(name: string): string;
+    setProperty(name: string, value: string): void;
+    removeProperty(name: string): unknown;
+  };
   /** Takes the focus, if the element can have it. */
   focus(): void;
 }
@@ -83,6 +90,7 @@ interface MountedElement<A extends Tagged> {
   attrs: Element<A>["attrs"];
   on: Element<A>["on"];
   overlay: Element<A>["overlay"];
+  style: Style;
   children: readonly Mounted<A>[];
 }
 
@@ -223,6 +231,7 @@ export function renderer<A extends Tagged>(
       attrs: {},
       on: {},
       overlay: undefined,
+      style: {},
       children: [],
     };
   }
@@ -255,6 +264,7 @@ export function renderer<A extends Tagged>(
     // Children first: an option without a value of its own has its text as value.
     patchChildren(element, view.children);
     patchAttrs(element, view.attrs);
+    patchStyle(element, view.style);
     patchEvents(element, view.on);
     element.overlay = view.overlay;
   }
@@ -270,6 +280,20 @@ export function renderer<A extends Tagged>(
       writeAttr(mounted.node, name, attrs[name]);
     }
     mounted.attrs = attrs;
+  }
+
+  // As with attributes: until every write is done, the record holds both.
+  function patchStyle(mounted: MountedElement<A>, style: Style): void {
+    mounted.style = { ...mounted.style, ...style };
+    const { style: node } = mounted.node;
+    for (const name of Object.keys(mounted.style) as (keyof Style)[]) {
+      const wanted = style[name];
+      if (wanted === undefined) node.removeProperty(name);
+      else if (node.getPropertyValue(name) !== wanted) {
+        node.setProperty(name, wanted);
+      }
+    }
+    mounted.style = style;
   }
 
   // One listener per node and event type. It looks the handler up when the event comes,

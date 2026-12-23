@@ -31,6 +31,7 @@ Deno.test("h gives plain data, with nested lists flattened and null left out", (
       attrs: { class: "x" },
       on: {},
       overlay: undefined,
+      style: {},
       children: [
         {
           tag: "li",
@@ -38,6 +39,7 @@ Deno.test("h gives plain data, with nested lists flattened and null left out", (
           attrs: {},
           on: {},
           overlay: undefined,
+          style: {},
           children: ["a"],
         },
         "b",
@@ -195,6 +197,29 @@ Deno.test("the fake DOM stops in every phase, and immediately when asked", () =>
     heard("document1", "stopImmediatePropagation"),
     "capture1 capture2 inner1 inner2 outer1 outer2 document1",
   );
+});
+
+Deno.test("custom properties are set, changed and removed, and nothing else", () => {
+  const { root, actions, render } = setup();
+  const cover = (style: { "--hue"?: string; "--cover"?: string }) =>
+    h("div", { class: "cover", "aria-hidden": "true", style });
+  render([cover({ "--hue": "212", "--cover": 'url("a.jpg;b")' })]);
+  const [node] = root.all("div");
+  assert.deepEqual([...node!.style.properties], [
+    ["--hue", "212"],
+    ["--cover", 'url("a.jpg;b")'],
+  ]);
+  assert.equal(node!.getAttribute("style"), null);
+  assert.equal(node!.getAttribute("aria-hidden"), "true");
+  render([cover({ "--hue": "40" })]);
+  assert.deepEqual([...node!.style.properties], [["--hue", "40"]]);
+  render([h("img", {
+    src: "c.jpg",
+    alt: "",
+    on: { error: { type: "typed", text: "no cover" } },
+  })]);
+  root.all("img")[0]!.fire("error");
+  assert.deepEqual(actions, [{ type: "typed", text: "no cover" }]);
 });
 
 Deno.test("a data attribute reaches the node", () => {
@@ -539,6 +564,8 @@ export function typedPerTag(): void {
     disabled: "enabled",
     required: "optional",
   });
+  // @ts-expect-error a style gives custom properties only, for the page's CSS to read
+  h("div", { style: { color: "red" } });
   // @ts-expect-error spellcheck is text, since a missing one means on
   h("input", { name: "t", value: "", spellcheck: false });
   // A description list.
