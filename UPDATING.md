@@ -55,6 +55,15 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.12.0
+
+- **Changed:** for forms and covers. Text inputs and `textarea` take `placeholder`, and give `blur`. `button` takes `"aria-expanded"`. `focus: "on-create"` or `"select-on-create"` on an `input`, `textarea` or `button` gives it the focus when a draw creates it, with its text selected for the second. Each draw moves the focus at most once: to such an element, else to a new overlay's first one, else back after a removal. `style` takes custom properties only, `{ "--hue": "212" }`, written with `style.setProperty`; a name without `--`, or a value the browser refuses, throws. Any element takes `"aria-hidden": "true"`, and `img` gives `error`.
+- **Breaks:**
+  - A test that compares what `h` gives with `deepEqual` needs `focus: undefined` and `style: {}` in each element.
+  - A project with its own `HostElement`, such as an in-memory DOM of its own, needs `style` with `getPropertyValue`, `setProperty` and `removeProperty`; `select()` is optional. `tests/dom.ts` has them.
+  - In `tests/dom.ts`, `focus()` and `type()` give the element they leave a `blur`, and `type()` no longer gives the focus to a field that can't have it. Elements have `blur()`, `select()` with `selection`, and `style` (a `FakeStyle`, which trims a value and ignores one a browser would refuse).
+- **In your code:** nothing else to change. A host should draw after `dispatch` returns, as `start()` does, since a blur may now come in the middle of a draw.
+
 ### v0.11.0
 
 - **Changed:** a click outside a menu closes it even when the page stops the click, as a drag handle may. The close comes right after the action of the element clicked, or at once when it has none; with click actions nested, the innermost one's comes before it. `div` and `section` take `tabindex: "-1"`, so a menu with nothing enabled in it has the focus itself. Focusing an overlay tries what is inside before the overlay, and Tab in a modal passes by `tabindex="-1"`. The renderer adds 2 listeners to the document while an overlay is open, not 3. utsikt doesn't stop an Esc it turned into `close`.

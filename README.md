@@ -110,6 +110,46 @@ When the view has it, utsikt:
 
 A click on the button that opens a menu comes before the click outside, so closing must be safe to do twice. utsikt hears Esc last, at the document, and doesn't stop it: a listener of the page that must not act on it ignores Esc while its state has an overlay open. The renderer listens on the document only while an overlay is open, so a page that you drop leaves nothing behind; draw it empty first if an overlay may be open. How an overlay looks, and its backdrop, belong to the page's CSS; utsikt draws none.
 
+### Placing a menu
+
+utsikt runs no code on nodes, so it doesn't place a menu. The state knows which element opened it, so the view gives that element a class, and CSS anchor positioning puts the menu next to it:
+
+```ts
+h("button", {
+  type: "button",
+  class: s.menuFor === track.id ? "opening" : "",
+  on: { click: { type: "menuOpened", id: track.id } },
+}, "More");
+```
+
+```css
+.opening { anchor-name: --menu; }
+[role="menu"] {
+  position: fixed;
+  position-anchor: --menu;
+  position-area: block-end span-inline-end;
+  position-try-fallbacks: flip-block;
+}
+```
+
+Only one menu is open at a time, so one anchor name will do. It needs Chrome 125, Safari 26 or Firefox 147.
+
+## Values for the CSS
+
+The look belongs to the page's CSS, so `style` takes custom properties only: values for the CSS to read, set with `style.setProperty`, so a value can't add a property of its own. A name without `--`, or a value the browser can't parse, such as a `;` outside quotes, throws. utsikt reads the value back to know, so a browser that keeps a value in another form than it was given, as an old WebKit may with comments or escapes in it, would throw too; keep values plain. A cover with a placeholder worked out from the recording:
+
+```ts
+h("div", {
+  class: "cover",
+  "aria-hidden": "true",
+  style: { "--hue": String(hueOf(r.name)) },
+}, r.cover ? h("img", { src: r.cover, alt: "", on: { error: { type: "coverFailed", id: r.id } } }) : null);
+```
+
+```css
+.cover { background: hsl(var(--hue) 40% 30%); }
+```
+
 ## Forms
 
 A `form` needs a `submit` action, and utsikt always prevents its default, so Enter saves and the page never loads. The browser checks `required` and `pattern` before it submits:
@@ -138,6 +178,8 @@ h(
 ```
 
 An attribute that is on or off takes two words, never `true` and `false`: its own name for on, and a word for off. `disabled` is `"disabled"` or `"enabled"`, `readonly` is `"readonly"` or `"editable"`, `required` is `"required"` or `"optional"`, `multiple` is `"multiple"` or `"single"`, and `open` on `details` is `"open"` or `"closed"`.
+
+A field or a button that the view marks with `focus: "on-create"` takes the focus when a draw creates it, and with `"select-on-create"` its text is selected too, as for a "Restore as…" field that opens with the old name in it. A draw that keeps it leaves the focus alone, and if one draw creates several, the last one has it. Text fields give `blur` when the focus leaves them, which may be during a draw that moves the focus; a field that a draw removes gives none in `tests/dom.ts`, while a browser may give one in the middle of the draw, so a host should draw after `dispatch` returns, as `start()` does, not inside it. Each draw moves the focus at most once: to a created element, else to a new overlay's first one, else back after a removal.
 
 A file field has no `value`, since browsers throw on writing one. To clear its choice after a save, change its `key`, here a count of uploads in the state: the field is made anew.
 

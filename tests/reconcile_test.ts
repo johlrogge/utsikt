@@ -31,6 +31,8 @@ Deno.test("h gives plain data, with nested lists flattened and null left out", (
       attrs: { class: "x" },
       on: {},
       overlay: undefined,
+      focus: undefined,
+      style: {},
       children: [
         {
           tag: "li",
@@ -38,6 +40,8 @@ Deno.test("h gives plain data, with nested lists flattened and null left out", (
           attrs: {},
           on: {},
           overlay: undefined,
+          focus: undefined,
+          style: {},
           children: ["a"],
         },
         "b",
@@ -195,6 +199,215 @@ Deno.test("the fake DOM stops in every phase, and immediately when asked", () =>
     heard("document1", "stopImmediatePropagation"),
     "capture1 capture2 inner1 inner2 outer1 outer2 document1",
   );
+});
+
+Deno.test("a field that a draw creates takes the focus, with its text selected", () => {
+  const { doc, root, render } = setup();
+  const page = (restoring: boolean): View<Action>[] =>
+    [
+      h(
+        "button",
+        { type: "button", "aria-expanded": `${restoring}` },
+        "Restore",
+      ),
+      restoring
+        ? h("input", {
+          name: "as",
+          value: "Take 2",
+          placeholder: "Restore as…",
+          focus: "select-on-create",
+        })
+        : [],
+    ].flat();
+  render(page(false));
+  root.all("button")[0]!.focus();
+  render(page(true));
+  const [field] = root.all("input");
+  assert.equal(doc.activeElement, field);
+  assert.deepEqual(field!.selection, [0, 6]);
+  assert.equal(field!.getAttribute("placeholder"), "Restore as…");
+  assert.equal(root.all("button")[0]!.getAttribute("aria-expanded"), "true");
+  // A draw that keeps the field leaves the focus where it is.
+  root.all("button")[0]!.focus();
+  render(page(true));
+  assert.equal(doc.activeElement, root.all("button")[0]);
+});
+
+Deno.test("focus on create without select leaves the text alone", () => {
+  const { doc, root, render } = setup();
+  render([h("textarea", { name: "n", value: "x", focus: "on-create" })]);
+  const [field] = root.all("textarea");
+  assert.equal(doc.activeElement, field);
+  assert.equal(field!.selection, null);
+});
+
+const blurring = (name: string, focus?: "on-create" | "select-on-create") =>
+  h("input", {
+    key: name,
+    name,
+    value: name,
+    ...(focus ? { focus } : {}),
+    on: { blur: { type: "typed", text: `left ${name}` } },
+  });
+
+Deno.test("a created field wins over a new overlay's first one, with no blur between", () => {
+  const { doc, root, actions, render } = setup();
+  render([]);
+  render([
+    h(
+      "div",
+      { overlay: { kind: "modal", close: { type: "pressed", id: 0 } } },
+      blurring("name"),
+      blurring("as", "on-create"),
+    ),
+  ]);
+  assert.equal(doc.activeElement, root.all("input")[1]);
+  assert.deepEqual(actions, []);
+});
+
+Deno.test("of several created fields, the last has the focus", () => {
+  const { doc, root, render } = setup();
+  render([blurring("a", "on-create"), blurring("b", "on-create")]);
+  assert.equal(doc.activeElement, root.all("input")[1]);
+});
+
+Deno.test("a created field takes the focus from a removed one, with no blur from its neighbour", () => {
+  const { doc, root, actions, render } = setup();
+  render([blurring("gone"), blurring("next")]);
+  root.all("input")[0]!.focus();
+  actions.length = 0;
+  render([blurring("next"), blurring("as", "on-create")]);
+  assert.equal(doc.activeElement, root.all("input")[1]);
+  assert.deepEqual(actions, []);
+});
+
+Deno.test("a blur that draws again during a draw's focus move is safe", () => {
+  const doc = new FakeDocument();
+  const root = doc.createElement("main");
+  let restoring = false;
+  const view = () => [
+    blurring("name"),
+    ...(restoring ? [blurring("as", "select-on-create")] : []),
+  ];
+  const left: string[] = [];
+  const render = renderer<Action>(root, doc, (action) => {
+    if (action.type === "typed") left.push(action.text);
+    render(view());
+  });
+  render(view());
+  root.all("input")[0]!.focus();
+  restoring = true;
+  render(view());
+  const as = root.all("input")[1]!;
+  assert.equal(doc.activeElement, as);
+  assert.deepEqual(as.selection, [0, 2]);
+  assert.deepEqual(left, ["left name"]);
+});
+
+Deno.test("a newer draw that a blur started keeps the focus where it put it", () => {
+  const doc = new FakeDocument();
+  const root = doc.createElement("main");
+  let step = 0;
+  const dialog = h("div", {
+    key: "d",
+    overlay: { kind: "menu", close: { type: "pressed", id: 0 } },
+  }, h("button", { type: "button" }, "OK"));
+  const view = (): View<Action>[] =>
+    step === 0
+      ? [blurring("name")]
+      : step === 1
+      ? [blurring("name"), dialog, blurring("as", "on-create")]
+      : [dialog, blurring("as"), blurring("other", "on-create")];
+  const render = renderer<Action>(root, doc, () => {
+    if (step === 1) {
+      step = 2;
+      render(view());
+    }
+  });
+  render(view());
+  root.all("input")[0]!.focus();
+  step = 1;
+  render(view());
+  assert.equal(
+    doc.activeElement,
+    root.all("input").find((i) => i.getAttribute("name") === "other"),
+  );
+});
+
+Deno.test("typing in another field gives the first one's blur, as in a browser", () => {
+  const { root, actions, render } = setup();
+  render([blurring("a"), blurring("b")]);
+  root.all("input")[0]!.type("x");
+  root.all("input")[1]!.type("y");
+  assert.deepEqual(actions, [{ type: "typed", text: "left a" }]);
+});
+
+Deno.test("leaving a field gives its blur action", () => {
+  const { root, actions, render } = setup();
+  const field = (name: string) =>
+    h("input", {
+      name,
+      value: "",
+      on: { blur: { type: "typed", text: `left ${name}` } },
+    });
+  render([field("a"), field("b")]);
+  const [a, b] = root.all("input");
+  a!.focus();
+  b!.focus();
+  b!.blur();
+  assert.deepEqual(actions, [
+    { type: "typed", text: "left a" },
+    { type: "typed", text: "left b" },
+  ]);
+});
+
+Deno.test("custom properties are set, changed and removed, and nothing else", () => {
+  const { root, actions, render } = setup();
+  const cover = (style: { "--hue"?: string; "--cover"?: string }) =>
+    h("div", { class: "cover", "aria-hidden": "true", style });
+  render([cover({ "--hue": "212", "--cover": 'url("a.jpg;b")' })]);
+  const [node] = root.all("div");
+  assert.deepEqual([...node!.style.properties], [
+    ["--hue", "212"],
+    ["--cover", 'url("a.jpg;b")'],
+  ]);
+  assert.equal(node!.getAttribute("style"), null);
+  assert.equal(node!.getAttribute("aria-hidden"), "true");
+  render([cover({ "--hue": "40" })]);
+  assert.deepEqual([...node!.style.properties], [["--hue", "40"]]);
+  render([h("img", {
+    src: "c.jpg",
+    alt: "",
+    on: { error: { type: "typed", text: "no cover" } },
+  })]);
+  root.all("img")[0]!.fire("error");
+  assert.deepEqual(actions, [{ type: "typed", text: "no cover" }]);
+});
+
+Deno.test("a style leaves an equal value alone, and removes what is left out", () => {
+  const { root, render } = setup();
+  render([h("svg", { viewBox: "0 0 1 1", style: { "--hue": " 212 " } })]);
+  const [node] = root.all("svg");
+  assert.equal(node!.style.getPropertyValue("--hue"), "212");
+  render([h("svg", { viewBox: "0 0 1 1", style: { "--hue": " 212 " } })]);
+  assert.equal(node!.style.writes, 1);
+  render([h("svg", { viewBox: "0 0 1 1" })]);
+  assert.deepEqual([...node!.style.properties], []);
+});
+
+Deno.test("a style that the browser refuses, or that is no custom property, throws", () => {
+  const { render } = setup();
+  assert.throws(
+    () => render([h("div", { style: { "--x": "a;b" } })]),
+    /refused --x/,
+  );
+  assert.throws(
+    () => render([h("div", { style: { "--x": "red !important" } })]),
+    /refused --x/,
+  );
+  render([h("div", { style: { "--x": '"a\\"b;"' } })]);
+  const style = { color: "red" };
+  assert.throws(() => render([h("div", { style })]), /color is not a custom/);
 });
 
 Deno.test("a data attribute reaches the node", () => {
@@ -539,6 +752,12 @@ export function typedPerTag(): void {
     disabled: "enabled",
     required: "optional",
   });
+  // @ts-expect-error only a field or a button takes the focus when created
+  h("div", { focus: "on-create" });
+  // @ts-expect-error a file field has no placeholder
+  h("input", { type: "file", name: "f", placeholder: "x" });
+  // @ts-expect-error a style gives custom properties only, for the page's CSS to read
+  h("div", { style: { color: "red" } });
   // @ts-expect-error spellcheck is text, since a missing one means on
   h("input", { name: "t", value: "", spellcheck: false });
   // A description list.

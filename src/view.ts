@@ -34,6 +34,8 @@ export interface Element<A extends Tagged> {
   readonly attrs: Readonly<Record<string, Value>>;
   readonly on: Readonly<Record<string, Handler<A, never>>>;
   readonly overlay: Overlay<A> | undefined;
+  readonly focus: Focus | undefined;
+  readonly style: Style;
   readonly children: readonly View<A>[];
 }
 
@@ -84,14 +86,15 @@ interface Tags extends SvgTags {
   };
   img: {
     attrs: { src: string; alt: string; loading?: "lazy" };
-    events: never;
+    /** A cover that fails to load can be dropped from the state. */
+    events: "error";
   };
   /** Its default, loading a page, never happens: the `submit` action is all it does. */
   form: { attrs: { on: { submit: unknown } }; events: "submit" };
   /** A text field, or a file field, which has no value: clear its choice with a new key. */
   input: {
     attrs: TextInput | FileInput;
-    events: "input" | "keydown" | "change";
+    events: "input" | "keydown" | "change" | "blur";
   };
   datalist: Plain;
   option: { attrs: { value: string }; events: never };
@@ -101,14 +104,17 @@ interface Tags extends SvgTags {
       value: string;
       rows?: number;
       readonly?: Toggle<"readonly">;
+      placeholder?: string;
     };
-    events: "input" | "keydown";
+    events: "input" | "keydown" | "blur";
   };
   button: {
     attrs: {
       type: "button" | "submit";
       disabled?: Toggle<"disabled">;
       "aria-pressed"?: AriaState;
+      /** Whether the field or panel that the button opens is open. */
+      "aria-expanded"?: AriaState;
     };
     events: "click";
   };
@@ -143,6 +149,7 @@ interface TextInput {
   disabled?: Toggle<"disabled">;
   required?: Toggle<"required">;
   pattern?: string;
+  placeholder?: string;
   title?: string;
   /** HTML's own words, since a missing `spellcheck` means on. */
   spellcheck?: `${boolean}`;
@@ -186,10 +193,28 @@ interface CommonAttrs {
   "aria-labelledby"?: string;
   "aria-describedby"?: string;
   "aria-busy"?: AriaState;
+  /** For what only adorns, such as a generated cover. */
+  "aria-hidden"?: "true";
+  style?: Style;
   [data: `data-${string}`]: string;
 }
 
+/**
+ * Values for the page's CSS to read, as custom properties only: the look stays in the
+ * CSS, and the view gives no colour, size or layout of its own.
+ */
+export type Style = { readonly [name: `--${string}`]: string };
+
 export type Tag = keyof Tags;
+
+/**
+ * An element that takes the focus when a draw creates it, and its text selected too.
+ * A draw that keeps it leaves the focus where it is.
+ */
+export type Focus = "on-create" | "select-on-create";
+
+/** The tags that can take the focus when created. */
+type Focusable = "input" | "textarea" | "button";
 
 /** The tags that can be an overlay. */
 type Overlaid = "div" | "section";
@@ -209,6 +234,7 @@ export type Attrs<T extends Tag, A extends Tagged> =
     on?: { [E in Tags[T]["events"]]?: Handler<A, EventOn<T, E>> };
     /** Puts the element on top of the page, until the view leaves it out. */
     overlay?: T extends Overlaid ? Overlay<A> : never;
+    focus?: T extends Focusable ? Focus : never;
   };
 
 type Child<A extends Tagged> = View<A> | readonly View<A>[] | null;
@@ -221,12 +247,14 @@ export type H<A extends Tagged> = <T extends Tag>(
 
 /** `h` for views whose events give actions of type `A`. */
 export function viewsOf<A extends Tagged>(): H<A> {
-  return (tag, { key, on, overlay, ...attrs }, ...children) => ({
+  return (tag, { key, on, overlay, focus, style, ...attrs }, ...children) => ({
     tag,
     key,
     attrs: attrs as Element<A>["attrs"],
     on: (on ?? {}) as Element<A>["on"],
     overlay: overlay as Overlay<A> | undefined,
+    focus: focus as Focus | undefined,
+    style: style ?? {},
     children: children.flat().filter((child) => child !== null),
   });
 }

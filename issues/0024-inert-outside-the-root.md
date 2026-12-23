@@ -21,3 +21,5 @@ Ruled out: other code setting `inert` on those ids, choosing them per modal, and
 Alternative: a native `<dialog>` with `showModal()`, which makes the whole document inert and puts the dialog in the top layer, but closes itself on Esc, against state owning the close. Only if MDMA needs the top layer.
 
 Open for the operator: does a named id that is missing throw or get ignored; should `inert` later replace `behind()` inside the root too; ids or the native dialog?
+
+Decided by the operator (question 751): a named id that is missing throws. Ids or the native `<dialog>` is still open.

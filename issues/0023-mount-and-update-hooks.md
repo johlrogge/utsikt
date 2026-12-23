@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 ---
 
 # Mount and update hooks, to place a menu
@@ -24,3 +24,12 @@ No hooks: a hook is code on a node, against "views are data", and the escape hat
 Ruled out: placement measured in JavaScript, browsers without anchor positioning, and menus at the pointer (that would need a `style` or position attribute, a question of its own).
 
 Open for the operator: do MDMA's browsers all have anchor positioning, and does S2 need menus at the pointer?
+
+MDMA's answers (question 753), quoted as data:
+
+> 1) Not by our stated minimum. ADR-068 sets it by Map.groupBy: Safari 17.4, Chrome 117, Firefox 119. CSS anchor positioning came in Chrome 125 and Safari 26 [...] So anchor positioning would raise our minimum; that's Joakim's call, and I'll put it to him. Until then MDMA's #272 measures after the draw in the shim (no utsikt change), so #23 isn't blocking us.
+> 2) No. Every menu in the console is anchored to an element [...]
+
+So no menus at the pointer. Waits on the operator's call on MDMA's browser minimum; not blocking.
+
+MDMA (message 755): the operator raised MDMA's browser minimum to CSS anchor positioning (Chrome 125, Safari 26, Firefox 147), so its menus are placed by CSS. Done: no hooks, and "Placing a menu" in `README.md`.
