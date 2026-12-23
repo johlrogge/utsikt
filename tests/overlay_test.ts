@@ -224,6 +224,53 @@ Deno.test("a menu: a click outside closes it, one inside doesn't, Esc does", () 
   assert.equal(doc.activeElement, find("More"));
 });
 
+Deno.test("a menu drawn between the opener's listener and the document's stays open", () => {
+  // Draws inside dispatch, as a host that draws in a microtask does in a browser.
+  const doc = new FakeDocument();
+  const root = doc.createElement("main");
+  let open = false;
+  const view = () =>
+    [
+      h("p", {}, "Text"),
+      button("More"),
+      open ? menu("m", button("Item")) : null,
+    ].filter((v) => v !== null);
+  const render = renderer<Action>(root, doc, (action) => {
+    open = action.type === "pressed" ? !open : false;
+    render(view());
+  });
+  render(view());
+  const more = () => root.all("button")[0]!;
+  more().click();
+  assert.equal(open, true);
+  root.all("p")[0]!.click();
+  assert.equal(open, false);
+  more().click();
+  more().click();
+  assert.equal(open, false);
+  assert.equal(root.all("button").length, 1);
+});
+
+Deno.test("a click that swaps one menu for another, drawn at once, keeps the new one", () => {
+  const doc = new FakeDocument();
+  const root = doc.createElement("main");
+  let open = "";
+  const view = () =>
+    [
+      button("A"),
+      button("B"),
+      open === "" ? null : menu(open, button(`${open} item`)),
+    ].filter((v) => v !== null);
+  const render = renderer<Action>(root, doc, (action) => {
+    open = action.type === "pressed" ? action.which : "";
+    render(view());
+  });
+  render(view());
+  root.all("button")[0]!.click();
+  root.all("button")[1]!.click();
+  assert.equal(open, "B");
+});
+
 Deno.test("a menu doesn't keep Tab inside", () => {
   const { doc, render, find } = setup();
   render([button("More"), menu("m", button("Rename"), button("Delete"))]);

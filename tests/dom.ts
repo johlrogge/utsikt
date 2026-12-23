@@ -11,6 +11,8 @@ import type {
   HostText,
 } from "../src/reconcile.ts";
 
+type Listeners = { type: string; listener: (event: Event) => void }[];
+
 class FakeNode implements HostNode {
   parent: FakeElement | null = null;
 
@@ -33,7 +35,7 @@ export class FakeText extends FakeNode implements HostText {
 export class FakeElement extends FakeNode implements HostElement {
   readonly children: FakeNode[] = [];
   readonly attributes = new Map<string, string>();
-  readonly listeners: { type: string; listener: (event: Event) => void }[] = [];
+  readonly listeners: Listeners = [];
   /** How often `value` was written by the page, as opposed to `type`. */
   valueWrites = 0;
   #value = "";
@@ -162,13 +164,25 @@ export interface Held {
 
 export class FakeDocument implements HostDocument {
   activeElement: FakeNode | null = null;
-  readonly listeners: { type: string; listener: (event: Event) => void }[] = [];
+  readonly listeners: Listeners = [];
+  /** The listeners added with `{ capture: true }`, which get an event first. */
+  readonly capturing: Listeners = [];
 
-  addEventListener(type: string, listener: (event: Event) => void): void {
-    this.listeners.push({ type, listener });
+  addEventListener(
+    type: string,
+    listener: (event: Event) => void,
+    options?: { capture: true },
+  ): void {
+    (options?.capture ? this.capturing : this.listeners).push({
+      type,
+      listener,
+    });
   }
 
-  /** Sends an event from `target` up through its parents, and then to the document. */
+  /**
+   * Sends an event to the document's capturing listeners, then from `target` up through
+   * its parents, and then to the document.
+   */
   dispatch(
     target: FakeNode | null,
     type: string,
@@ -184,13 +198,18 @@ export class FakeDocument implements HostDocument {
       },
       ...props,
     };
-    const path: (FakeElement | FakeDocument)[] = [];
+    const path: FakeElement[] = [];
     for (let node = target; node; node = node.parent) {
       if (node instanceof FakeElement) path.push(node);
     }
-    for (const at of [...path, this]) {
+    const phases: [FakeElement | FakeDocument, Listeners][] = [
+      [this, this.capturing],
+      ...path.map((node): [FakeElement, Listeners] => [node, node.listeners]),
+      [this, this.listeners],
+    ];
+    for (const [at, listeners] of phases) {
       event.currentTarget = at;
-      for (const l of at.listeners) {
+      for (const l of listeners) {
         if (l.type === type) l.listener(event as unknown as Event);
       }
     }

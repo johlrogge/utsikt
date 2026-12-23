@@ -29,7 +29,11 @@ export interface HostElement extends HostNode {
 export interface HostDocument {
   readonly activeElement: HostNode | null;
   /** For Esc and Tab in an overlay, and a click outside a menu. */
-  addEventListener(type: string, listener: (event: Event) => void): void;
+  addEventListener(
+    type: string,
+    listener: (event: Event) => void,
+    options?: { capture: true },
+  ): void;
   createElementNS(namespace: string | null, tag: string): HostElement;
   createTextNode(data: string): HostText;
 }
@@ -88,10 +92,17 @@ export function renderer<A extends Tagged>(
   // The events that a node's own listener turned into an action.
   const handled = new WeakSet<Event>();
   doc.addEventListener("keydown", onKeydown);
+  // Only a menu that was on top when the click began: a host may draw between the
+  // listeners, so the click that opened a menu could otherwise close it.
+  const clickedOver = new WeakMap<Event, Open<A> | undefined>();
   doc.addEventListener("click", (event) => {
-    const menu = stack.at(-1)?.mounted;
+    clickedOver.set(event, stack.at(-1));
+  }, { capture: true });
+  doc.addEventListener("click", (event) => {
+    const open = clickedOver.get(event);
+    const menu = open?.mounted;
     const inside = menu?.node.contains(event.target as HostNode | null);
-    if (menu?.overlay?.kind === "menu" && !inside) {
+    if (open === stack.at(-1) && menu?.overlay?.kind === "menu" && !inside) {
       dispatch(menu.overlay.close);
     }
   });
