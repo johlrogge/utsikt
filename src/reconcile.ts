@@ -103,29 +103,27 @@ export function renderer<A extends Tagged>(
   let opened: Open<A>[] = [];
   // The events that a node's own listener turned into an action.
   const handled = new WeakSet<Event>();
-  // A click outside the top menu closes it, decided when the click begins: a host may
-  // draw between the listeners, so the click that opened a menu could otherwise close
-  // it. The close comes after the page's own listeners, at the document, or when one of
-  // them stops the click, so a page that stops it still closes the menu.
+  // A click outside the top menu closes it, judged when the click begins, so that a
+  // page that stops the click can't keep the menu open. The close comes after the
+  // action of the element of the page that hears the click, as a toggle needs, and at
+  // once when there is none.
   const outside = new WeakMap<Event, Open<A>>();
   const onClickBegins = (event: Event) => {
-    const top = stack.at(-1);
-    const menu = top?.mounted;
-    if (menu?.overlay?.kind !== "menu") return;
-    if (menu.node.contains(event.target as HostNode | null)) return;
-    outside.set(event, top!);
-    const stop = event.stopPropagation.bind(event);
-    event.stopPropagation = () => {
-      stop();
-      onClick(event);
-    };
+    const open = stack.at(-1);
+    const menu = open?.mounted;
+    const target = event.target as HostNode | null;
+    if (menu?.overlay?.kind !== "menu" || menu.node.contains(target)) return;
+    outside.set(event, open!);
+    if (!elements(top).some((m) => m.on.click && m.node.contains(target))) {
+      closeOutside(event);
+    }
   };
-  const onClick = (event: Event) => {
+  function closeOutside(event: Event): void {
     const open = outside.get(event);
     outside.delete(event);
     const close = open?.mounted.overlay?.close;
     if (open === stack.at(-1) && close) dispatch(close);
-  };
+  }
   // The document hears from this renderer only while an overlay is open, so a page
   // that is dropped, or drawn empty first, leaves nothing behind.
   let listening = false;
@@ -135,7 +133,6 @@ export function renderer<A extends Tagged>(
     const change = on ? "addEventListener" : "removeEventListener";
     doc[change]("keydown", onKeydown);
     doc[change]("click", onClickBegins, { capture: true });
-    doc[change]("click", onClick);
   }
   return (views) => {
     trail = [];
@@ -280,14 +277,17 @@ export function renderer<A extends Tagged>(
       mounted.node.addEventListener(type, (event) => {
         // A form submits by its action alone, even when it is ignored.
         if (type === "submit") event.preventDefault();
-        if (behind(mounted.node)) return;
-        const handler = mounted.on[type];
-        const action = typeof handler === "function"
-          ? handler(event as never)
-          : handler;
-        if (!action) return;
-        handled.add(event);
-        dispatch(action);
+        if (!behind(mounted.node)) {
+          const handler = mounted.on[type];
+          const action = typeof handler === "function"
+            ? handler(event as never)
+            : handler;
+          if (action) {
+            handled.add(event);
+            dispatch(action);
+          }
+        }
+        closeOutside(event);
       });
     }
   }

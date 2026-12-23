@@ -274,21 +274,53 @@ Deno.test("a click that swaps one menu for another, drawn at once, keeps the new
   assert.equal(open, "B");
 });
 
-Deno.test("a click outside a menu closes it, even when the page stops it", () => {
-  const { root, actions, render, find } = setup();
-  const page = [h("p", {}, "Drag"), button("More")];
-  render([...page, menu("m", button("Rename"))]);
-  // A drag handle of the page's own, outside utsikt, that stops every click.
-  const handle = root.all("p")[0]!;
-  handle.addEventListener("click", (e) => e.stopPropagation());
-  handle.click();
+Deno.test("a click outside a menu closes it, however the page stops it", () => {
+  for (const stop of ["stopPropagation", "stopImmediatePropagation"] as const) {
+    const { root, actions, render, find } = setup();
+    render([h("p", {}, "Drag"), button("More"), menu("m", button("Rename"))]);
+    // A drag handle of the page's own, outside utsikt, that stops every click.
+    root.all("p")[0]!.addEventListener("click", (e) => e[stop]());
+    root.all("p")[0]!.click();
+    assert.deepEqual(actions, [closed("m")]);
+    find("Rename").addEventListener("click", (e) => e[stop]());
+    find("Rename").click();
+    assert.deepEqual(actions.slice(1), [{ type: "pressed", which: "Rename" }]);
+  }
+});
+
+Deno.test("a click stopped before utsikt hears it still closes the menu", () => {
+  const { doc, root, actions, render } = setup();
+  doc.addEventListener("click", (e) => e.stopPropagation(), { capture: true });
+  render([h("p", {}, "Text"), menu("m", button("Rename"))]);
+  root.all("p")[0]!.click();
   assert.deepEqual(actions, [closed("m")]);
-  find("Rename").addEventListener("click", (e) => e.stopPropagation());
-  find("Rename").click();
-  assert.deepEqual(actions, [closed("m"), {
-    type: "pressed",
-    which: "Rename",
-  }]);
+});
+
+Deno.test("the opener's own action comes before the close, even when it stops the click", () => {
+  const { root, actions, render } = setup();
+  const toggle = h("button", {
+    type: "button",
+    on: {
+      click: (e) => {
+        e.stopPropagation();
+        return { type: "pressed", which: "More" };
+      },
+    },
+  }, "More");
+  render([toggle, menu("m", button("Rename"))]);
+  root.all("button")[0]!.click();
+  assert.deepEqual(actions, [{ type: "pressed", which: "More" }, closed("m")]);
+});
+
+Deno.test("an Esc that utsikt turns into close goes on to the page's listeners", () => {
+  const { doc, actions, render } = setup();
+  render([menu("m", button("Rename"))]);
+  const heard: string[] = [];
+  doc.addEventListener("keydown", () => heard.push("page"));
+  const esc = doc.press("Escape");
+  assert.deepEqual(actions, [closed("m")]);
+  assert.deepEqual(heard, ["page"]);
+  assert.equal(esc.propagationStopped, false);
 });
 
 Deno.test("a menu with nothing enabled takes the focus itself, with tabindex -1", () => {
@@ -367,9 +399,9 @@ Deno.test("the document hears from a renderer only while an overlay is open", ()
   render(confirm(false));
   assert.equal(count(), 0);
   render(confirm(true));
-  assert.equal(count(), 3);
+  assert.equal(count(), 2);
   render([menu("m", button("A")), ...confirm(true)]);
-  assert.equal(count(), 3);
+  assert.equal(count(), 2);
   render(confirm(false));
   assert.equal(count(), 0);
   render(confirm(true));
