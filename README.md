@@ -187,9 +187,9 @@ A file field has no `value`, since browsers throw on writing one. To clear its c
 
 ## Swipe to remove
 
-`div`, `li`, `span` and `button` give `pointerdown`, `pointermove`, `pointerup`, `pointercancel` and `lostpointercapture`. A handler reads the event's `clientX`, `clientY`, `pointerType` and `pointerId`, and its own `currentTarget`'s `getBoundingClientRect()`, never another node. With `capture: "pointer"`, a `pointerdown` whose handler gives an action captures the pointer on the element, so its moves come there even outside it; one that gives `null` captures nothing.
+`div`, `li`, `span` and `button` give `pointerdown`, `pointermove`, `pointerup`, `pointercancel` and `lostpointercapture`. A handler reads the event's `clientX`, `clientY`, `pointerType` and `pointerId`, and its own `currentTarget`'s `getBoundingClientRect()`, never another node. With `capture: "pointer"`, a `pointerdown` whose handler gives an action captures the pointer on the element, before the action, so its moves come there even outside it, and even if the action takes the element away. One that gives `null` leaves the pointer as the browser has it: a touch stays captured by the element it began on, such as a span inside the row, and a mouse by none.
 
-A gesture is state. The swipe holds `{ id, startX, dx }`, and `swiped` is true from a swipe's end to the next `pointerdown`:
+A gesture is state. The swipe holds `{ id, pointerId, startX, dx }`, and `swiped` is true from a swipe's end to the next `pointerdown`:
 
 ```ts
 h("li", {
@@ -198,34 +198,52 @@ h("li", {
   capture: "pointer",
   style: { "--swipe-dx": `${s.swipe?.id === t.id ? s.swipe.dx : 0}px` },
   on: {
-    pointerdown: (e) => e.pointerType === "touch" ? { type: "swipeBegan", id: t.id, x: e.clientX } : null,
-    pointermove: (e) => e.pointerType === "touch" ? { type: "swipeMoved", x: e.clientX } : null,
+    pointerdown: ({ pointerType, pointerId, clientX }) =>
+      pointerType === "touch"
+        ? { type: "swipeBegan", id: t.id, pointerId, x: clientX }
+        : s.swiped ? { type: "pressed" } : null,
+    pointermove: ({ pointerType, pointerId, clientX }) =>
+      pointerType === "touch" ? { type: "swipeMoved", pointerId, x: clientX } : null,
     pointerup: (e) =>
-      e.pointerType === "touch" ? { type: "swipeEnded", width: e.currentTarget.getBoundingClientRect().width } : null,
-    pointercancel: { type: "swipeDropped" },
+      e.pointerType === "touch"
+        ? { type: "swipeEnded", pointerId: e.pointerId, width: e.currentTarget.getBoundingClientRect().width }
+        : null,
+    pointercancel: ({ pointerId }) => ({ type: "swipeDropped", pointerId }),
     click: { type: "opened", id: t.id },
   },
 }, t.title);
 ```
 
 ```ts
-case "swipeBegan": return { ...s, swiped: false, swipe: { id: a.id, startX: a.x, dx: 0 } };
-case "swipeMoved": return s.swipe ? { ...s, swipe: { ...s.swipe, dx: Math.min(0, a.x - s.swipe.startX) } } : s;
-case "swipeEnded": {
-  if (!s.swipe) return s;
-  const { id, dx } = s.swipe;
-  const tracks = -dx > a.width / 3 ? s.tracks.filter((t) => t.id !== id) : s.tracks;
-  return { ...s, tracks, swipe: null, swiped: dx !== 0 };
+function update(s: S, a: Action): S {
+  if (a.type === "opened") return s.swiped ? s : { ...s, open: a.id };
+  if (a.type === "pressed") return { ...s, swiped: false };
+  if (a.type === "swipeBegan") {
+    const swipe = { id: a.id, pointerId: a.pointerId, startX: a.x, dx: 0 };
+    return s.swipe ? s : { ...s, swiped: false, swipe };
+  }
+  // Only the finger that began the swipe moves it.
+  const { swipe } = s;
+  if (swipe?.pointerId !== a.pointerId) return s;
+  switch (a.type) {
+    case "swipeMoved":
+      return { ...s, swipe: { ...swipe, dx: Math.min(0, a.x - swipe.startX) } };
+    case "swipeEnded": {
+      const gone = -swipe.dx > a.width / 3;
+      const tracks = s.tracks.filter((t) => !gone || t.id !== swipe.id);
+      return { ...s, tracks, swipe: null, swiped: -swipe.dx > 10 };
+    }
+    case "swipeDropped":
+      return { ...s, swipe: null };
+  }
 }
-case "swipeDropped": return { ...s, swipe: null };
-case "opened": return s.swiped ? s : { ...s, open: a.id };
 ```
 
 ```css
 .track { touch-action: pan-y; translate: var(--swipe-dx) 0; }
 ```
 
-Only touch swipes; a mouse gives nothing, so it neither captures nor draws. A move carries where the finger is, not how far it went, so a move that comes before the draw loses nothing. Past a third of the row's width, the end removes the row, and short of it the row snaps back. `touch-action: pan-y` leaves a vertical move to the browser, which scrolls and gives `pointercancel`, and that drops the swipe. The browser may still give a click after a swipe; the state ignores it until the next `pointerdown`.
+Only a touch swipes. A mouse gives nothing, so it neither captures nor draws, except a press after a swipe, which ends `swiped` so that its click opens. A second finger is ignored until the first is up. A move carries where the finger is, not how far it went, so a move that comes before the draw loses nothing. Past a third of the row's width, the end removes the row; short of it, the row snaps back. `touch-action: pan-y` leaves a vertical move to the browser, which scrolls and gives `pointercancel`, and that drops the swipe. The browser may still give a click after a swipe, and the state ignores it until the next `pointerdown`; a tap that drifts by 10px or less is no swipe, so its click opens.
 
 ## Use it in a project
 

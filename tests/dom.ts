@@ -100,6 +100,7 @@ export class FakeElement extends FakeNode implements HostElement {
     if (at < 0) throw new Error("insertBefore: not a child");
     this.children.splice(at, 0, node);
     node.parent = this;
+    if (node instanceof FakeElement) node.#removed = false;
   }
 
   removeChild(node: FakeNode): void {
@@ -108,6 +109,20 @@ export class FakeElement extends FakeNode implements HostElement {
     if (node.contains(this.doc.activeElement)) this.doc.activeElement = null;
     this.children.splice(at, 1);
     node.parent = null;
+    if (node instanceof FakeElement) node.#removed = true;
+    // As in a browser, a node that leaves the document loses its pointers' capture.
+    for (const [id, at] of this.doc.pointers) {
+      if (!at || !node.contains(at)) continue;
+      this.doc.pointers.set(id, null);
+      this.doc.dispatch(null, "lostpointercapture", { pointerId: id });
+    }
+  }
+
+  // Taken out of a parent: a node is in the document unless it, or the top above it, is.
+  #removed = false;
+
+  get connected(): boolean {
+    return this.parent ? this.parent.connected : !this.#removed;
   }
 
   focus(): void {
@@ -143,30 +158,33 @@ export class FakeElement extends FakeNode implements HostElement {
 
   /** Where the element is on the screen, for `getBoundingClientRect`; a test sets it. */
   rect = { x: 0, y: 0, width: 0, height: 0 };
-  /** The pointer that `setPointerCapture` last captured here, until it is up. */
-  captured: number | null = null;
 
-  getBoundingClientRect(): DOMRect {
+  getBoundingClientRect() {
     const { x, y, width, height } = this.rect;
     const box = { left: x, top: y, right: x + width, bottom: y + height };
-    return { ...this.rect, ...box, toJSON: () => box };
+    return { ...this.rect, ...box };
   }
 
-  /** As in a browser, only a pointer that is down can be captured. */
+  /** The pointer captured here, until it is up or the node leaves the document. */
+  get captured(): number | null {
+    const at = [...this.doc.pointers].find(([, el]) => el === this);
+    return at?.[0] ?? null;
+  }
+
   setPointerCapture(pointerId: number): void {
+    if (!this.connected) {
+      throw new Error("InvalidStateError: not in the document");
+    }
     if (!this.doc.pointers.has(pointerId)) {
       throw new Error(`NotFoundError: pointer ${pointerId} is not down`);
     }
-    const before = this.doc.pointers.get(pointerId);
-    if (before) before.captured = null;
     this.doc.pointers.set(pointerId, this);
-    this.captured = pointerId;
   }
 
   /**
-   * What a user does with a pointer over the element. As in a browser, a captured
-   * pointer's events go to the element that captured it, and when the pointer is up or
-   * cancelled, that element gets `lostpointercapture`.
+   * What a user does with a pointer over the element. As in a browser, a touch is
+   * captured by the element it begins on, a captured pointer's events go to the element
+   * that captured it, and that element gets `lostpointercapture` when it is up.
    */
   pointer(type: PointerType, init: PointerInit = {}): FakeEvent {
     const props = {
@@ -177,15 +195,14 @@ export class FakeElement extends FakeNode implements HostElement {
       ...init,
     };
     const { pointers } = this.doc;
-    if (type === "pointerdown") pointers.set(props.pointerId, null);
-    const capturer = pointers.get(props.pointerId) ?? null;
-    const event = this.doc.dispatch(capturer ?? this, type, props);
+    const id = props.pointerId;
+    const touch = props.pointerType === "touch";
+    if (type === "pointerdown") pointers.set(id, touch ? this : null);
+    const event = this.doc.dispatch(pointers.get(id) ?? this, type, props);
     if (type === "pointerup" || type === "pointercancel") {
-      pointers.delete(props.pointerId);
-      if (capturer) {
-        capturer.captured = null;
-        this.doc.dispatch(capturer, "lostpointercapture", props);
-      }
+      const lost = pointers.get(id);
+      pointers.delete(id);
+      if (lost) this.doc.dispatch(lost, "lostpointercapture", props);
     }
     return event;
   }
@@ -282,19 +299,12 @@ export interface FakeEvent {
   stopImmediatePropagation(): void;
 }
 
-export type PointerType =
-  | "pointerdown"
-  | "pointermove"
-  | "pointerup"
-  | "pointercancel";
+export type PointerType = `pointer${"down" | "move" | "up" | "cancel"}`;
 
 /** What a pointer event tells, each with a default. */
-export interface PointerInit {
-  readonly clientX?: number;
-  readonly clientY?: number;
-  readonly pointerId?: number;
-  readonly pointerType?: "mouse" | "pen" | "touch";
-}
+export type PointerInit = Partial<
+  Pick<PointerEvent, "clientX" | "clientY" | "pointerId" | "pointerType">
+>;
 
 /** The keys held with a press. */
 export interface Held {

@@ -40,8 +40,8 @@ export interface HostElement extends HostNode {
   focus(): void;
   /** Selects a field's text; other elements have none. */
   select?(): void;
-  /** Sends the pointer's next events here; a host without pointers may lack it. */
-  setPointerCapture?(pointerId: number): void;
+  /** Sends the pointer's next events to the element, until it is up. */
+  setPointerCapture(pointerId: number): void;
 }
 
 export interface HostDocument {
@@ -360,23 +360,25 @@ export function renderer<A extends Tagged>(
       mounted.node.addEventListener(type, (event) => {
         // A form submits by its action alone, even when it is ignored.
         if (type === "submit") event.preventDefault();
-        if (!behind(mounted.node)) {
-          const handler = mounted.on[type];
-          const action = typeof handler === "function"
-            ? handler(event as never)
-            : handler;
+        const handler = behind(mounted.node) ? undefined : mounted.on[type];
+        const action = typeof handler === "function"
+          ? handler(event as never)
+          : handler;
+        try {
+          // The gesture that the action begins follows the pointer outside the node,
+          // even when the action takes the node away.
+          if (
+            action && type === "pointerdown" && mounted.capture === "pointer"
+          ) {
+            mounted.node.setPointerCapture((event as PointerEvent).pointerId);
+          }
+        } finally {
           if (action) {
             handled.add(event);
-            // The gesture that this action begins follows the pointer outside the node.
-            if (type === "pointerdown" && mounted.capture === "pointer") {
-              mounted.node.setPointerCapture?.(
-                (event as PointerEvent).pointerId,
-              );
-            }
             dispatch(action);
           }
+          closeOutside(event);
         }
-        closeOutside(event);
       });
     }
   }
