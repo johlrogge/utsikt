@@ -44,7 +44,7 @@ export type View<A extends Tagged> = Element<A> | string;
 /** The tags in use, with the attributes and events each one takes. */
 interface Tags extends SvgTags {
   /** With tabindex -1, a menu with nothing enabled in it can still have the focus. */
-  div: { attrs: { tabindex?: "-1" }; events: never };
+  div: Row;
   header: Plain;
   section: { attrs: { tabindex?: "-1" }; events: never };
   article: Plain;
@@ -68,7 +68,7 @@ interface Tags extends SvgTags {
   hr: Plain;
   ul: Plain;
   ol: Plain;
-  li: Plain;
+  li: Row;
   dl: Plain;
   dt: Plain;
   dd: Plain;
@@ -117,6 +117,9 @@ interface Tags extends SvgTags {
       "aria-pressed"?: AriaState;
       /** Whether the field or panel that the button opens is open. */
       "aria-expanded"?: AriaState;
+      "aria-disabled"?: AriaState;
+      /** Out of the Tab order, as a button inside a row that is a focus unit. */
+      tabindex?: "-1";
     };
     events: "click";
   };
@@ -152,7 +155,6 @@ interface TextInput {
   required?: Toggle<"required">;
   pattern?: string;
   placeholder?: string;
-  title?: string;
   /** HTML's own words, since a missing `spellcheck` means on. */
   spellcheck?: `${boolean}`;
 }
@@ -165,6 +167,15 @@ interface FileInput {
   multiple?: Toggle<"multiple">;
   disabled?: Toggle<"disabled">;
   required?: Toggle<"required">;
+}
+
+/**
+ * An element that can be a focus unit, as a track row: in the Tab order with
+ * tabindex 0, or focusable by script only with -1, such as a menu with nothing enabled.
+ */
+interface Row {
+  attrs: { tabindex?: "0" | "-1" };
+  events: "click" | "keydown" | "focusin";
 }
 
 interface Plain {
@@ -189,8 +200,14 @@ interface CommonAttrs {
     | "dialog"
     | "alertdialog"
     | "menu"
-    | "menuitem";
+    | "menuitem"
+    | "button";
   "aria-modal"?: "true";
+  /** What a press opens. */
+  "aria-haspopup"?: "menu" | "dialog";
+  /** The keys that act on the element, as "Delete" or "Control+Enter". */
+  "aria-keyshortcuts"?: string;
+  title?: string;
   "aria-label"?: string;
   "aria-labelledby"?: string;
   "aria-describedby"?: string;

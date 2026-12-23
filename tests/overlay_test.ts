@@ -403,6 +403,46 @@ Deno.test("Tab in a modal passes by an element with tabindex -1", () => {
   assert.equal(doc.activeElement, find("A"));
 });
 
+Deno.test("a row with tabindex 0 is in the Tab order of a modal, its -1 button isn't", () => {
+  const { doc, root, actions, render } = setup();
+  const row = h(
+    "li",
+    {
+      tabindex: "0",
+      role: "button",
+      "aria-haspopup": "menu",
+      "aria-keyshortcuts": "Delete",
+      title: "Soul Frequency",
+      on: {
+        click: { type: "pressed", which: "row" },
+        focusin: { type: "opened" },
+      },
+    },
+    h("span", { title: "Soul Frequency" }, "Soul Frequency"),
+    h("button", {
+      type: "button",
+      tabindex: "-1",
+      title: "More",
+      "aria-disabled": "false",
+    }, "⋯"),
+  );
+  render([h(
+    "section",
+    {
+      overlay: { kind: "modal", close: closed("d") },
+    },
+    button("A"),
+    h("ul", {}, row),
+  )]);
+  assert.equal(doc.activeElement, root.all("button")[0]);
+  doc.press("Tab");
+  assert.equal(doc.activeElement, root.all("li")[0]);
+  doc.press("Tab");
+  assert.equal(doc.activeElement, root.all("button")[0]);
+  root.all("li")[0]!.click();
+  assert.deepEqual(actions, [{ type: "pressed", which: "row" }]);
+});
+
 Deno.test("a menu doesn't keep Tab inside", () => {
   const { doc, render, find } = setup();
   render([button("More"), menu("m", button("Rename"), button("Delete"))]);
