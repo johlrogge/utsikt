@@ -55,6 +55,12 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.16.0
+
+- **Changed:** `keys: "own"` on `div`, `li`, `input` and `textarea`: a `keydown` whose handler gives an action stops the key's default, before the action; one that gives `null` keeps it. Without the field nothing changes. See "Keys a row owns" in `README.md`.
+- **Breaks:** a test that compares what `h` gives with `deepEqual` needs `keys: undefined` in each element.
+- **In your code:** a handler that calls `event.preventDefault()` for a key it acts on can drop the call and set `keys: "own"` on its element.
+
 ### v0.15.0
 
 - **Changed:** gestures and observers, for MDMA's track rows. `div`, `li`, `span` and `button` give `pointerdown`, `pointermove`, `pointerup`, `pointercancel` and `lostpointercapture`; a handler reads its own event and its own `currentTarget`'s rect. `capture: "pointer"` on those tags captures the pointer when a `pointerdown` gives an action, before the action. Every element takes `watch: { resized, shown }`: its size, and its coming into view, as actions, from one ResizeObserver and one IntersectionObserver that the renderer owns. See "Swipe to remove" and "Size and visibility" in `README.md`.
