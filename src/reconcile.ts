@@ -157,21 +157,25 @@ export function renderer<A extends Tagged>(
     );
     stack = kept;
     listen(stack.length > 0);
-    if (lost && !root.contains(doc.activeElement)) {
-      if (!dropped.toReversed().some(focusOpener)) refocus(lost);
-    }
-    lost = null;
+    // One move of the focus per draw, since each move gives the element it leaves a
+    // blur, and a blur may draw again: read all first, and then move it once.
+    const created = focusing;
     const last = opened.at(-1);
-    if (last) focusFirst(last.mounted);
-    focusCreated();
+    const restore = lost && !root.contains(doc.activeElement) ? lost : null;
+    lost = null;
+    if (created && focusCreated(created)) return;
+    if (last && focusFirst(last.mounted)) return;
+    if (restore && !dropped.toReversed().some(focusOpener)) refocus(restore);
   };
 
-  function focusCreated(): void {
-    if (!focusing || !root.contains(focusing.node)) return;
-    focusing.node.focus();
-    if (focusing.select && doc.activeElement === focusing.node) {
-      focusing.node.select?.();
-    }
+  function focusCreated(
+    { node, select }: { node: HostElement; select: boolean },
+  ): boolean {
+    if (!root.contains(node)) return false;
+    node.focus();
+    if (doc.activeElement !== node) return false;
+    if (select) node.select?.();
+    return true;
   }
 
   function focusOpener({ opener }: Open<A>): boolean {

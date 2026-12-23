@@ -146,6 +146,7 @@ export class FakeElement extends FakeNode implements HostElement {
 
   /** What a user does: focus the field and change its text. */
   type(text: string): void {
+    this.focus();
     this.doc.activeElement = this;
     this.#value = text;
     this.fire("input");

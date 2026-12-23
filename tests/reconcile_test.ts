@@ -239,6 +239,77 @@ Deno.test("focus on create without select leaves the text alone", () => {
   assert.equal(field!.selection, null);
 });
 
+const blurring = (name: string, focus?: "on-create" | "select-on-create") =>
+  h("input", {
+    key: name,
+    name,
+    value: name,
+    ...(focus ? { focus } : {}),
+    on: { blur: { type: "typed", text: `left ${name}` } },
+  });
+
+Deno.test("a created field wins over a new overlay's first one, with no blur between", () => {
+  const { doc, root, actions, render } = setup();
+  render([]);
+  render([
+    h(
+      "div",
+      { overlay: { kind: "modal", close: { type: "pressed", id: 0 } } },
+      blurring("name"),
+      blurring("as", "on-create"),
+    ),
+  ]);
+  assert.equal(doc.activeElement, root.all("input")[1]);
+  assert.deepEqual(actions, []);
+});
+
+Deno.test("of several created fields, the last has the focus", () => {
+  const { doc, root, render } = setup();
+  render([blurring("a", "on-create"), blurring("b", "on-create")]);
+  assert.equal(doc.activeElement, root.all("input")[1]);
+});
+
+Deno.test("a created field takes the focus from a removed one, with no blur from its neighbour", () => {
+  const { doc, root, actions, render } = setup();
+  render([blurring("gone"), blurring("next")]);
+  root.all("input")[0]!.focus();
+  actions.length = 0;
+  render([blurring("next"), blurring("as", "on-create")]);
+  assert.equal(doc.activeElement, root.all("input")[1]);
+  assert.deepEqual(actions, []);
+});
+
+Deno.test("a blur that draws again during a draw's focus move is safe", () => {
+  const doc = new FakeDocument();
+  const root = doc.createElement("main");
+  let restoring = false;
+  const view = () => [
+    blurring("name"),
+    ...(restoring ? [blurring("as", "select-on-create")] : []),
+  ];
+  const left: string[] = [];
+  const render = renderer<Action>(root, doc, (action) => {
+    if (action.type === "typed") left.push(action.text);
+    render(view());
+  });
+  render(view());
+  root.all("input")[0]!.focus();
+  restoring = true;
+  render(view());
+  const as = root.all("input")[1]!;
+  assert.equal(doc.activeElement, as);
+  assert.deepEqual(as.selection, [0, 2]);
+  assert.deepEqual(left, ["left name"]);
+});
+
+Deno.test("typing in another field gives the first one's blur, as in a browser", () => {
+  const { root, actions, render } = setup();
+  render([blurring("a"), blurring("b")]);
+  root.all("input")[0]!.type("x");
+  root.all("input")[1]!.type("y");
+  assert.deepEqual(actions, [{ type: "typed", text: "left a" }]);
+});
+
 Deno.test("leaving a field gives its blur action", () => {
   const { root, actions, render } = setup();
   const field = (name: string) =>
