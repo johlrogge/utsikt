@@ -39,6 +39,7 @@ interface Tags extends SvgTags {
   p: Plain;
   span: Plain;
   b: Plain;
+  small: Plain;
   em: Plain;
   strong: Plain;
   code: Plain;
@@ -128,6 +129,8 @@ interface CommonAttrs {
     | "alert"
     | "status"
     | "group"
+    | "list"
+    | "listitem"
     | "dialog"
     | "alertdialog"
     | "menu"

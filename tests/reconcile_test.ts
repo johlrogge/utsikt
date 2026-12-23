@@ -337,6 +337,19 @@ export function typedPerTag(): void {
   h("a", { href: "https://example.org/", rel: "noopener" });
   // @ts-expect-error a link sends no referrer, or referrerpolicy is left out
   h("a", { href: "https://example.org/", referrerpolicy: "origin" });
+  // A list in divs, with fine print.
+  h(
+    "div",
+    { role: "list", "aria-label": "Packages" },
+    h(
+      "div",
+      { role: "listitem" },
+      h("b", {}, "mdma-console"),
+      h("small", {}, "0.67.1 → 0.68.0"),
+    ),
+  );
+  // @ts-expect-error not a role in use
+  h("div", { role: "listbox" });
   // The tags that markdown needs.
   h("blockquote", {}, h("h3", {}, h("em", {}, "a")), h("h4", {}), h("h5", {}));
   h("ol", {}, h("li", {}, h("strong", {}, "b"), h("h6", {}), h("hr", {})));

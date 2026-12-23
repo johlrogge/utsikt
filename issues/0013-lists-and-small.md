@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 ---
 
 # `role="list"` and `"listitem"`, and the `small` tag, for MDMA's Updates page
@@ -19,3 +19,5 @@ MDMA's Settings > Updates page (modular-digital-music-array#261) can't be writte
 Left out until a page shows it needs them: `tabindex`, since focus to a neighbour may be enough, and `hidden`, since a view leaves out what it doesn't show.
 
 Size: about 5 lines in `view.ts`, plus type tests.
+
+Goes with v0.7.0.
