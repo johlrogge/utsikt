@@ -49,6 +49,9 @@ interface Tags extends SvgTags {
   ul: Plain;
   ol: Plain;
   li: Plain;
+  dl: Plain;
+  dt: Plain;
+  dd: Plain;
   /** The browser opens and closes it, and tells with `toggle`. */
   details: { attrs: { open: boolean }; events: "toggle" };
   summary: Plain;

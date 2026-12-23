@@ -55,6 +55,16 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.8.0
+
+- **Changed:** the tags `dl`, `dt` and `dd`, for a description list.
+- **Breaks:** nothing.
+- **In your code:** nothing to change. A list of names and values:
+
+```ts
+h("dl", { class: "kv" }, h("dt", {}, "Node"), h("dd", {}, "mdma-stage2"));
+```
+
 ### v0.7.1
 
 - **Changed:** a renderer adds its listeners to the document only while an overlay is open, and removes them when the last one closes. Before, each renderer left three listeners there for good, and with them its tree. A page that is dropped with no overlay open now leaves nothing behind; draw it empty first, with `draw([])`, if one may be open.
