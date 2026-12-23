@@ -440,7 +440,37 @@ Deno.test("a row with tabindex 0 is in the Tab order of a modal, its -1 button i
   doc.press("Tab");
   assert.equal(doc.activeElement, root.all("button")[0]);
   root.all("li")[0]!.click();
-  assert.deepEqual(actions, [{ type: "pressed", which: "row" }]);
+  assert.deepEqual(actions, [{ type: "opened" }, {
+    type: "pressed",
+    which: "row",
+  }]);
+});
+
+const track = (id: string) =>
+  h(
+    "li",
+    { key: id, tabindex: "0", role: "button" },
+    id,
+    h("button", {
+      type: "button",
+      tabindex: "-1",
+    }, "More"),
+  );
+
+Deno.test("a modal whose first element is a row focuses the row, not its hidden button", () => {
+  const { doc, root, render } = setup();
+  render([h("section", {
+    overlay: { kind: "modal", close: closed("d") },
+  }, h("ul", {}, track("a"), track("b")))]);
+  assert.equal(doc.activeElement, root.all("li")[0]);
+});
+
+Deno.test("removing the focused row focuses the next row, not its hidden button", () => {
+  const { doc, root, render } = setup();
+  render([h("ul", {}, track("a"), track("b"))]);
+  root.all("li")[0]!.focus();
+  render([h("ul", {}, track("b"))]);
+  assert.equal(doc.activeElement, root.all("li")[0]);
 });
 
 Deno.test("a menu doesn't keep Tab inside", () => {
