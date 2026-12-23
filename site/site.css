@@ -82,3 +82,10 @@ section {
   border: 1px solid color-mix(in srgb, currentColor 30%, transparent);
   border-radius: 4px;
 }
+
+header h1 img {
+  display: block;
+  width: min(100%, 24rem);
+  height: auto;
+  border-radius: 0.5rem;
+}

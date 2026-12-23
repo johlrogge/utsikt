@@ -760,6 +760,13 @@ export function typedPerTag(): void {
   h("div", { style: { color: "red" } });
   // @ts-expect-error spellcheck is text, since a missing one means on
   h("input", { name: "t", value: "", spellcheck: false });
+  // Text in another voice, hidden from a screen reader when it only adorns.
+  h(
+    "p",
+    {},
+    h("i", {}, "Now playing"),
+    h("span", { "aria-hidden": "true" }, "·"),
+  );
   // A description list.
   h("dl", { class: "kv" }, h("dt", {}, "Node"), h("dd", {}, "mdma-stage2"));
   // A list in divs, with fine print.
