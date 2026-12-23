@@ -179,6 +179,18 @@ export class FakeDocument implements HostDocument {
     });
   }
 
+  removeEventListener(
+    type: string,
+    listener: (event: Event) => void,
+    options?: { capture: true },
+  ): void {
+    const list = options?.capture ? this.capturing : this.listeners;
+    const at = list.findIndex((l) =>
+      l.type === type && l.listener === listener
+    );
+    if (at >= 0) list.splice(at, 1);
+  }
+
   /**
    * Sends an event to the document's capturing listeners, then from `target` up through
    * its parents, and then to the document.

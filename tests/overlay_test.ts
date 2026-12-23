@@ -305,3 +305,29 @@ export function typedOverlays(): void {
   // @ts-expect-error an overlay is a modal or a menu
   h("div", { overlay: { kind: "popup", close: closed("") } });
 }
+
+Deno.test("the document hears from a renderer only while an overlay is open", () => {
+  const { doc, render } = setup();
+  const count = () => doc.listeners.length + doc.capturing.length;
+  render(confirm(false));
+  assert.equal(count(), 0);
+  render(confirm(true));
+  assert.equal(count(), 3);
+  render([menu("m", button("A")), ...confirm(true)]);
+  assert.equal(count(), 3);
+  render(confirm(false));
+  assert.equal(count(), 0);
+  render(confirm(true));
+  render([]);
+  assert.equal(count(), 0);
+});
+
+Deno.test("a dropped renderer leaves nothing on the document", () => {
+  const doc = new FakeDocument();
+  for (let visit = 0; visit < 3; visit++) {
+    const { render } = setup(doc);
+    render(confirm(true));
+    render([]);
+  }
+  assert.equal(doc.listeners.length + doc.capturing.length, 0);
+});
