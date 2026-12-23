@@ -102,13 +102,13 @@ s.confirming
 
 When the view has it, utsikt:
 
-- gives the focus to the first element in it that can have it, so put Cancel first;
+- gives the focus to the first element in it that can have it, so put Cancel first; with nothing enabled in it, as in a menu that says "Loading…", give the overlay `tabindex: "-1"` and it has the focus itself;
 - gives the `close` action on Esc, for the top overlay only, unless a field inside it already turned that Esc into an action;
 - in a `modal`, keeps Tab and Shift+Tab inside, and ignores the events of the page behind it;
-- in a `menu`, gives `close` on a click outside it;
+- in a `menu`, gives `close` on a click outside it: right after the action of the element clicked, or at once when it has none, so a page that stops the click, as a drag handle may, doesn't keep the menu open;
 - when the view leaves it out, gives the focus back to the element that had it when it opened, if the focus was inside.
 
-A click on the button that opens a menu comes before the click outside, so closing must be safe to do twice. The renderer listens on the document only while an overlay is open, so a page that you drop leaves nothing behind; draw it empty first if an overlay may be open. How an overlay looks, and its backdrop, belong to the page's CSS; utsikt draws none.
+A click on the button that opens a menu comes before the click outside, so closing must be safe to do twice. utsikt hears Esc last, at the document, and doesn't stop it: a listener of the page that must not act on it ignores Esc while its state has an overlay open. The renderer listens on the document only while an overlay is open, so a page that you drop leaves nothing behind; draw it empty first if an overlay may be open. How an overlay looks, and its backdrop, belong to the page's CSS; utsikt draws none.
 
 ## Forms
 

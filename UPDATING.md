@@ -55,6 +55,12 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.11.0
+
+- **Changed:** a click outside a menu closes it even when the page stops the click, as a drag handle may. The close comes right after the action of the element clicked, or at once when it has none; with click actions nested, the innermost one's comes before it. `div` and `section` take `tabindex: "-1"`, so a menu with nothing enabled in it has the focus itself. Focusing an overlay tries what is inside before the overlay, and Tab in a modal passes by `tabindex="-1"`. The renderer adds 2 listeners to the document while an overlay is open, not 3. utsikt doesn't stop an Esc it turned into `close`.
+- **Breaks:** only tests that read `tests/dom.ts` closely: a `FakeEvent` has `stopPropagation()` and `stopImmediatePropagation()`, which stop it as a browser does, and a listener removed during an event no longer makes the next one be skipped. A test that counts the document's listeners counts 2.
+- **In your code:** nothing to change. A menu that shows "Loading…" with nothing enabled can take `tabindex: "-1"`.
+
 ### v0.10.0
 
 - **Changed:** an attribute that is on or off takes two words instead of a boolean: its own name for on, and a word for off. Text and file inputs take `disabled`.

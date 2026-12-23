@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { renderer } from "../src/reconcile.ts";
 import { type View, viewsOf } from "../src/view.ts";
-import { FakeDocument } from "./dom.ts";
+import { FakeDocument, type FakeElement } from "./dom.ts";
 
 type Action =
   | { type: "pressed"; id: number }
@@ -136,6 +136,65 @@ Deno.test("a value that is its attribute's name is written as it is", () => {
   const [node] = root.all("input");
   assert.equal(node!.getAttribute("name"), "name");
   assert.equal(node!.getAttribute("title"), "title");
+});
+
+Deno.test("the fake DOM stops an event where stopPropagation is called", () => {
+  const doc = new FakeDocument();
+  const outer = doc.createElement("div");
+  const inner = doc.createElement("button");
+  outer.insertBefore(inner, null);
+  const heard: string[] = [];
+  outer.addEventListener("click", () => heard.push("outer"));
+  doc.addEventListener("click", () => heard.push("document"));
+  inner.addEventListener("click", (e) => {
+    heard.push("inner");
+    e.stopPropagation();
+  });
+  inner.addEventListener("click", () => heard.push("inner, later"));
+  const event = inner.click();
+  assert.deepEqual(heard, ["inner", "inner, later"]);
+  assert.ok(event.propagationStopped);
+});
+
+Deno.test("the fake DOM stops in every phase, and immediately when asked", () => {
+  const heard = (
+    stopAt: string,
+    how: "stopPropagation" | "stopImmediatePropagation",
+  ) => {
+    const doc = new FakeDocument();
+    const outer = doc.createElement("div");
+    const inner = doc.createElement("button");
+    outer.insertBefore(inner, null);
+    const log: string[] = [];
+    const listen = (
+      at: FakeElement | FakeDocument,
+      name: string,
+      capture?: true,
+    ) => {
+      for (const n of [1, 2]) {
+        at.addEventListener("click", (e) => {
+          log.push(`${name}${n}`);
+          if (`${name}${n}` === stopAt) e[how]();
+        }, capture && { capture });
+      }
+    };
+    listen(doc, "capture", true);
+    listen(inner, "inner");
+    listen(outer, "outer");
+    listen(doc, "document");
+    inner.click();
+    return log.join(" ");
+  };
+  assert.equal(heard("capture1", "stopPropagation"), "capture1 capture2");
+  assert.equal(heard("capture1", "stopImmediatePropagation"), "capture1");
+  assert.equal(
+    heard("outer1", "stopPropagation"),
+    "capture1 capture2 inner1 inner2 outer1 outer2",
+  );
+  assert.equal(
+    heard("document1", "stopImmediatePropagation"),
+    "capture1 capture2 inner1 inner2 outer1 outer2 document1",
+  );
 });
 
 Deno.test("a data attribute reaches the node", () => {
