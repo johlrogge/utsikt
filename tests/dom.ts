@@ -1,6 +1,8 @@
 // The part of the DOM that the reconciler uses, in memory. Like in a browser, taking a
 // node out of the document drops the focus inside it, even when it is put straight back,
 // and only a field, a button, a link or an element with a tabindex can have the focus.
+// `click` and `press` send an event up through the parents to the document. A key has
+// no default action here: Tab moves the focus only if a listener moves it.
 
 import type {
   HostDocument,
@@ -8,6 +10,8 @@ import type {
   HostNode,
   HostText,
 } from "../src/reconcile.ts";
+
+type Listeners = { type: string; listener: (event: Event) => void }[];
 
 class FakeNode implements HostNode {
   parent: FakeElement | null = null;
@@ -31,7 +35,7 @@ export class FakeText extends FakeNode implements HostText {
 export class FakeElement extends FakeNode implements HostElement {
   readonly children: FakeNode[] = [];
   readonly attributes = new Map<string, string>();
-  readonly listeners: { type: string; listener: (event: Event) => void }[] = [];
+  readonly listeners: Listeners = [];
   /** How often `value` was written by the page, as opposed to `type`. */
   valueWrites = 0;
   #value = "";
@@ -107,6 +111,11 @@ export class FakeElement extends FakeNode implements HostElement {
     if (can) this.doc.activeElement = this;
   }
 
+  /** What a user does: click the element. The focus stays where it is. */
+  click(): FakeEvent {
+    return this.doc.dispatch(this, "click");
+  }
+
   /** Sends an event to the node's own listeners. */
   fire(type: string, props: object = {}): void {
     const event = { type, currentTarget: this, ...props } as unknown as Event;
@@ -136,8 +145,88 @@ export class FakeElement extends FakeNode implements HostElement {
   }
 }
 
+/** The part of an event that listeners read, with what they did to it. */
+export interface FakeEvent {
+  readonly type: string;
+  readonly target: FakeNode | null;
+  currentTarget: FakeElement | FakeDocument;
+  defaultPrevented: boolean;
+  preventDefault(): void;
+}
+
+/** The keys held with a press. */
+export interface Held {
+  readonly shiftKey?: boolean;
+  readonly ctrlKey?: boolean;
+  readonly metaKey?: boolean;
+  readonly altKey?: boolean;
+}
+
 export class FakeDocument implements HostDocument {
   activeElement: FakeNode | null = null;
+  readonly listeners: Listeners = [];
+  /** The listeners added with `{ capture: true }`, which get an event first. */
+  readonly capturing: Listeners = [];
+
+  addEventListener(
+    type: string,
+    listener: (event: Event) => void,
+    options?: { capture: true },
+  ): void {
+    (options?.capture ? this.capturing : this.listeners).push({
+      type,
+      listener,
+    });
+  }
+
+  /**
+   * Sends an event to the document's capturing listeners, then from `target` up through
+   * its parents, and then to the document.
+   */
+  dispatch(
+    target: FakeNode | null,
+    type: string,
+    props: object = {},
+  ): FakeEvent {
+    const event: FakeEvent = {
+      type,
+      target,
+      currentTarget: this,
+      defaultPrevented: false,
+      preventDefault() {
+        this.defaultPrevented = true;
+      },
+      ...props,
+    };
+    const path: FakeElement[] = [];
+    for (let node = target; node; node = node.parent) {
+      if (node instanceof FakeElement) path.push(node);
+    }
+    const phases: [FakeElement | FakeDocument, Listeners][] = [
+      [this, this.capturing],
+      ...path.map((node): [FakeElement, Listeners] => [node, node.listeners]),
+      [this, this.listeners],
+    ];
+    for (const [at, listeners] of phases) {
+      event.currentTarget = at;
+      for (const l of listeners) {
+        if (l.type === type) l.listener(event as unknown as Event);
+      }
+    }
+    return event;
+  }
+
+  /** What a user does: press a key, which goes to the element with the focus. */
+  press(key: string, held: Held = {}): FakeEvent {
+    return this.dispatch(this.activeElement, "keydown", {
+      key,
+      shiftKey: false,
+      ctrlKey: false,
+      metaKey: false,
+      altKey: false,
+      ...held,
+    });
+  }
 
   createElement(tag: string): FakeElement {
     return new FakeElement(this, tag);

@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 ---
 
 # An overlay stack for menus and dialogs: Esc, focus back, focus trap
@@ -19,3 +19,5 @@ This decides one of VISION's open points: whether utsikt comes with a few small 
 - Tests in memory, with focus, Tab and Esc in `tests/dom.ts` as needed. MDMA's "Update all" confirm dialog uses it.
 
 Size: unknown until the architect has a design. It is the largest addition so far.
+
+Goes with v0.7.0.

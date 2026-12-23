@@ -9,7 +9,13 @@ const dist = "site/dist";
 const tools = new Set(["build.ts", "serve.ts", "data.ts"]);
 const statics = ["index.html", "site.css"];
 /** The files the page shows the source of. */
-const shown = ["host.ts", "counter.ts", "lines.ts", "broken.ts"];
+const shown = [
+  "host.ts",
+  "counter.ts",
+  "lines.ts",
+  "broken.ts",
+  "confirm.ts",
+];
 
 /**
  * Splits what `deno doc` prints into entries, in the order of the source, and leaves out
