@@ -3,7 +3,10 @@ import { renderer } from "../src/reconcile.ts";
 import { type View, viewsOf } from "../src/view.ts";
 import { FakeDocument } from "./dom.ts";
 
-type Action = { type: "pressed"; id: number } | { type: "typed"; text: string };
+type Action =
+  | { type: "pressed"; id: number }
+  | { type: "typed"; text: string }
+  | { type: "chose"; files: File[] };
 const h = viewsOf<Action>();
 
 function setup() {
@@ -293,6 +296,73 @@ Deno.test("a function turns the event into an action, or into nothing", () => {
   assert.deepEqual(actions, [{ type: "typed", text: "hi" }]);
 });
 
+Deno.test("a form submits by its action, and never loads a page", () => {
+  const { doc, root, actions, render } = setup();
+  const form = (submit: Action | null) =>
+    h(
+      "form",
+      { on: { submit: () => submit } },
+      h("input", { name: "user", value: "", required: true }),
+      h("button", { type: "submit" }, "Save"),
+    );
+  render([form({ type: "pressed", id: 1 })]);
+  const [node] = root.all("form");
+  assert.ok(doc.dispatch(node!, "submit").defaultPrevented);
+  render([form(null)]);
+  assert.ok(doc.dispatch(node!, "submit").defaultPrevented);
+  assert.deepEqual(actions, [{ type: "pressed", id: 1 }]);
+});
+
+Deno.test("a file field tells its choice, and a new key clears it", () => {
+  const { root, actions, render } = setup();
+  const picker = (key: number) =>
+    h("input", {
+      key,
+      type: "file",
+      name: "cookies",
+      accept: ".txt",
+      on: {
+        change: (e) => ({
+          type: "chose",
+          files: [...e.currentTarget.files ?? []],
+        }),
+      },
+    });
+  render([picker(1)]);
+  const [first] = root.all("input");
+  first!.fire("change", { currentTarget: { files: [] } });
+  render([picker(1)]);
+  assert.equal(root.all("input")[0], first);
+  render([picker(2)]);
+  assert.notEqual(root.all("input")[0], first);
+  assert.equal(first!.valueWrites, 0);
+  assert.deepEqual(actions, [{ type: "chose", files: [] }]);
+});
+
+Deno.test("a text field that becomes a file field is cleared, not written", () => {
+  const { root, render } = setup();
+  render([h("input", { type: "text", name: "f", value: "https://x" })]);
+  render([h("input", { type: "file", name: "f" })]);
+  const [node] = root.all("input");
+  assert.equal(node!.value, "");
+  assert.equal(node!.getAttribute("type"), "file");
+});
+
+Deno.test("a form behind a modal loads no page and gives no action", () => {
+  const { doc, root, actions, render } = setup();
+  render([
+    h("form", { on: { submit: { type: "pressed", id: 1 } } }),
+    h(
+      "div",
+      { overlay: { kind: "modal", close: { type: "pressed", id: 2 } } },
+      h("button", { type: "button" }),
+    ),
+  ]);
+  const [form] = root.all("form");
+  assert.ok(doc.dispatch(form!, "submit").defaultPrevented);
+  assert.deepEqual(actions, []);
+});
+
 Deno.test("details open and close from the state, and tell when toggled", () => {
   const { root, actions, render } = setup();
   const details = (open: boolean) =>
@@ -337,6 +407,42 @@ export function typedPerTag(): void {
   h("a", { href: "https://example.org/", rel: "noopener" });
   // @ts-expect-error a link sends no referrer, or referrerpolicy is left out
   h("a", { href: "https://example.org/", referrerpolicy: "origin" });
+  // MDMA's form: a text field the browser checks, a file field and a submit button.
+  h(
+    "form",
+    { on: { submit: { type: "pressed", id: 0 } } },
+    h("input", {
+      type: "text",
+      name: "user",
+      value: "",
+      required: true,
+      pattern: "[a-z]+",
+      title: "Lower case letters",
+      spellcheck: "false",
+      autocomplete: "username",
+    }),
+    h("input", {
+      type: "password",
+      name: "pw",
+      value: "",
+      autocomplete: "current-password",
+    }),
+    h("input", {
+      type: "file",
+      name: "music",
+      accept: ".flac",
+      multiple: true,
+    }),
+    h("button", { type: "submit" }, "Save"),
+  );
+  // @ts-expect-error a form without a submit action would load a page
+  h("form", {});
+  // @ts-expect-error a file field has no value
+  h("input", { type: "file", name: "f", value: "" });
+  // @ts-expect-error a text field has a value
+  h("input", { type: "text", name: "t" });
+  // @ts-expect-error spellcheck is text, since a missing one means on
+  h("input", { name: "t", value: "", spellcheck: false });
   // A description list.
   h("dl", { class: "kv" }, h("dt", {}, "Node"), h("dd", {}, "mdma-stage2"));
   // A list in divs, with fine print.

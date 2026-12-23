@@ -55,6 +55,12 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.9.0
+
+- **Changed:** forms. The tag `form` needs an `on.submit` action, and utsikt always prevents its default, so Enter saves and a page never loads. `button` takes `type: "submit"`. A text `input` takes `type` (`"text"` or `"password"`), `required`, `pattern`, `title`, `spellcheck` (`"true"` or `"false"`) and the `autocomplete` values `"username"`, `"current-password"` and `"new-password"`. An `input` with `type: "file"` takes `accept`, `multiple` and `required`, has no `value`, and gives `change`.
+- **Breaks:** only a test that writes a file field's value: `tests/dom.ts` now throws on it, as browsers do, unless the value is `""`.
+- **In your code:** nothing to change. A form, and a file field that a new `key` clears after a save: see "Forms" in `README.md`.
+
 ### v0.8.0
 
 - **Changed:** the tags `dl`, `dt` and `dd`, for a description list.

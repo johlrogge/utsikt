@@ -110,6 +110,35 @@ When the view has it, utsikt:
 
 A click on the button that opens a menu comes before the click outside, so closing must be safe to do twice. The renderer listens on the document only while an overlay is open, so a page that you drop leaves nothing behind; draw it empty first if an overlay may be open. How an overlay looks, and its backdrop, belong to the page's CSS; utsikt draws none.
 
+## Forms
+
+A `form` needs a `submit` action, and utsikt always prevents its default, so Enter saves and the page never loads. The browser checks `required` and `pattern` before it submits:
+
+```ts
+h(
+  "form",
+  { on: { submit: { type: "save" } } },
+  h("input", {
+    type: "text",
+    name: "user",
+    value: s.user,
+    required: true,
+    autocomplete: "username",
+    on: { input: (e) => ({ type: "typed", text: e.currentTarget.value }) },
+  }),
+  h("input", {
+    key: s.uploads,
+    type: "file",
+    name: "cookies",
+    accept: ".txt",
+    on: { change: (e) => ({ type: "chose", files: [...e.currentTarget.files ?? []] }) },
+  }),
+  h("button", { type: "submit" }, "Save"),
+);
+```
+
+A file field has no `value`, since browsers throw on writing one. To clear its choice after a save, change its `key`, here a count of uploads in the state: the field is made anew.
+
 ## Use it in a project
 
 A project has its own copy of utsikt's files, at a tag, and commits it. Run this in the project's git repo. `<utsikt>` is a clone of utsikt that has the tag, and `<dir>` is an existing directory, where `src` and `tests` are made if they are missing:
