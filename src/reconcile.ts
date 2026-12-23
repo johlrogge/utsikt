@@ -237,11 +237,21 @@ export function renderer<A extends Tagged>(
 
   // What is inside comes first: a menu that can have the focus itself, with
   // tabindex -1, has it only when nothing in it can.
+  // The first element in the Tab order, in document order, as Tab would reach it. Only
+  // when there is none, one that only a script may focus (tabindex -1), what is inside
+  // first: a menu with nothing enabled, not a row's own hidden button.
   function focusFirst(mounted: Mounted<A>): boolean {
+    return focusIn(mounted, "tab") || focusIn(mounted, "script");
+  }
+
+  function focusIn(mounted: Mounted<A>, order: "tab" | "script"): boolean {
     if (!("children" in mounted)) return false;
-    if (mounted.children.some(focusFirst)) return true;
-    mounted.node.focus();
-    return doc.activeElement === mounted.node;
+    const { node } = mounted;
+    const tabbable = node.getAttribute("tabindex") !== "-1";
+    const self = () => (node.focus(), doc.activeElement === node);
+    if (order === "tab" && tabbable && self()) return true;
+    if (mounted.children.some((child) => focusIn(child, order))) return true;
+    return order === "script" && !tabbable && self();
   }
 
   function emptyElement(

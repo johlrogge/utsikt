@@ -403,6 +403,76 @@ Deno.test("Tab in a modal passes by an element with tabindex -1", () => {
   assert.equal(doc.activeElement, find("A"));
 });
 
+Deno.test("a row with tabindex 0 is in the Tab order of a modal, its -1 button isn't", () => {
+  const { doc, root, actions, render } = setup();
+  const row = h(
+    "li",
+    {
+      tabindex: "0",
+      role: "button",
+      "aria-haspopup": "menu",
+      "aria-keyshortcuts": "Delete",
+      title: "Soul Frequency",
+      on: {
+        click: { type: "pressed", which: "row" },
+        focusin: { type: "opened" },
+      },
+    },
+    h("span", { title: "Soul Frequency" }, "Soul Frequency"),
+    h("button", {
+      type: "button",
+      tabindex: "-1",
+      title: "More",
+      "aria-disabled": "false",
+    }, "⋯"),
+  );
+  render([h(
+    "section",
+    {
+      overlay: { kind: "modal", close: closed("d") },
+    },
+    button("A"),
+    h("ul", {}, row),
+  )]);
+  assert.equal(doc.activeElement, root.all("button")[0]);
+  doc.press("Tab");
+  assert.equal(doc.activeElement, root.all("li")[0]);
+  doc.press("Tab");
+  assert.equal(doc.activeElement, root.all("button")[0]);
+  root.all("li")[0]!.click();
+  assert.deepEqual(actions, [{ type: "opened" }, {
+    type: "pressed",
+    which: "row",
+  }]);
+});
+
+const track = (id: string) =>
+  h(
+    "li",
+    { key: id, tabindex: "0", role: "button" },
+    id,
+    h("button", {
+      type: "button",
+      tabindex: "-1",
+    }, "More"),
+  );
+
+Deno.test("a modal whose first element is a row focuses the row, not its hidden button", () => {
+  const { doc, root, render } = setup();
+  render([h("section", {
+    overlay: { kind: "modal", close: closed("d") },
+  }, h("ul", {}, track("a"), track("b")))]);
+  assert.equal(doc.activeElement, root.all("li")[0]);
+});
+
+Deno.test("removing the focused row focuses the next row, not its hidden button", () => {
+  const { doc, root, render } = setup();
+  render([h("ul", {}, track("a"), track("b"))]);
+  root.all("li")[0]!.focus();
+  render([h("ul", {}, track("b"))]);
+  assert.equal(doc.activeElement, root.all("li")[0]);
+});
+
 Deno.test("a menu doesn't keep Tab inside", () => {
   const { doc, render, find } = setup();
   render([button("More"), menu("m", button("Rename"), button("Delete"))]);

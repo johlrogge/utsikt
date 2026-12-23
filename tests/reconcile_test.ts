@@ -767,6 +767,8 @@ export function typedPerTag(): void {
     h("i", {}, "Now playing"),
     h("span", { "aria-hidden": "true" }, "·"),
   );
+  // @ts-expect-error a row's tabindex is 0 or -1, never a positive order
+  h("li", { tabindex: "1" });
   // A description list.
   h("dl", { class: "kv" }, h("dt", {}, "Node"), h("dd", {}, "mdma-stage2"));
   // A list in divs, with fine print.
