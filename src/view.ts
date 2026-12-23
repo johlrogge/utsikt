@@ -36,6 +36,7 @@ export interface Element<A extends Tagged> {
   readonly overlay: Overlay<A> | undefined;
   readonly focus: Focus | undefined;
   readonly capture: Capture | undefined;
+  readonly keys: Keys | undefined;
   readonly watch: Watch<A> | undefined;
   readonly style: Style;
   readonly children: readonly View<A>[];
@@ -271,6 +272,15 @@ export type Capture = "pointer";
 /** The tags that can capture the pointer. */
 type Capturing = "div" | "li" | "span" | "button";
 
+/**
+ * A `keydown` that gives an action stops the key's default, such as Space scrolling the
+ * page. One that gives `null` leaves it.
+ */
+export type Keys = "own";
+
+/** The tags that give `keydown`. */
+type Keyed = "div" | "li" | "input" | "textarea";
+
 /** The tags that can be an overlay. */
 type Overlaid = "div" | "section";
 
@@ -291,6 +301,7 @@ export type Attrs<T extends Tag, A extends Tagged> =
     overlay?: T extends Overlaid ? Overlay<A> : never;
     focus?: T extends Focusable ? Focus : never;
     capture?: T extends Capturing ? Capture : never;
+    keys?: T extends Keyed ? Keys : never;
     watch?: Watch<A>;
   };
 
@@ -306,7 +317,7 @@ export type H<A extends Tagged> = <T extends Tag>(
 export function viewsOf<A extends Tagged>(): H<A> {
   return (
     tag,
-    { key, on, overlay, focus, capture, watch, style, ...attrs },
+    { key, on, overlay, focus, capture, keys, watch, style, ...attrs },
     ...children
   ) => ({
     tag,
@@ -316,6 +327,7 @@ export function viewsOf<A extends Tagged>(): H<A> {
     overlay: overlay as Overlay<A> | undefined,
     focus: focus as Focus | undefined,
     capture: capture as Capture | undefined,
+    keys: keys as Keys | undefined,
     watch,
     style: style ?? {},
     children: children.flat().filter((child) => child !== null),

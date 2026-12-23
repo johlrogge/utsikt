@@ -245,6 +245,8 @@ function update(s: S, a: Action): S {
 
 Only a touch swipes. A mouse gives nothing, so it neither captures nor draws, except a press after a swipe, which ends `swiped` so that its click opens. A second finger is ignored until the first is up. A move carries where the finger is, not how far it went, so a move that comes before the draw loses nothing. Past a third of the row's width, the end removes the row; short of it, the row snaps back. `touch-action: pan-y` leaves a vertical move to the browser, which scrolls and gives `pointercancel`, and that drops the swipe. The browser may still give a click after a swipe, and the state ignores it until the next `pointerdown`; a tap that drifts by 10px or less is no swipe, so its click opens.
 
+A row's keys are the same. With `keys: "own"` on a `div`, `li`, `input` or `textarea`, a `keydown` whose handler gives an action stops the key's default, before the action: a track row with `tabindex: "0"` plays on Space and Enter, and the page does not scroll. One that gives `null` keeps it: Alt+Up on the first row moves nothing, and the browser does what it does. Without `keys`, every key keeps its default.
+
 ## Size and visibility
 
 `watch` tells the page, as actions, how big an element is and when it comes into view, from one ResizeObserver and one IntersectionObserver that the renderer makes on first use. `resized` gets the size of the content box when the element is first observed and on every change, and may give `null`. A list that shows as many columns as fit:
