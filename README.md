@@ -110,6 +110,30 @@ When the view has it, utsikt:
 
 A click on the button that opens a menu comes before the click outside, so closing must be safe to do twice. utsikt hears Esc last, at the document, and doesn't stop it: a listener of the page that must not act on it ignores Esc while its state has an overlay open. The renderer listens on the document only while an overlay is open, so a page that you drop leaves nothing behind; draw it empty first if an overlay may be open. How an overlay looks, and its backdrop, belong to the page's CSS; utsikt draws none.
 
+### Placing a menu
+
+utsikt runs no code on nodes, so it doesn't place a menu. The state knows which element opened it, so the view gives that element a class, and CSS anchor positioning puts the menu next to it:
+
+```ts
+h("button", {
+  type: "button",
+  class: s.menuFor === track.id ? "opening" : "",
+  on: { click: { type: "menuOpened", id: track.id } },
+}, "More");
+```
+
+```css
+.opening { anchor-name: --menu; }
+[role="menu"] {
+  position: fixed;
+  position-anchor: --menu;
+  position-area: block-end span-inline-end;
+  position-try-fallbacks: flip-block;
+}
+```
+
+Only one menu is open at a time, so one anchor name will do. It needs Chrome 125, Safari 26 or Firefox 147.
+
 ## Forms
 
 A `form` needs a `submit` action, and utsikt always prevents its default, so Enter saves and the page never loads. The browser checks `required` and `pattern` before it submits:
