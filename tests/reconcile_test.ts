@@ -302,6 +302,36 @@ Deno.test("a blur that draws again during a draw's focus move is safe", () => {
   assert.deepEqual(left, ["left name"]);
 });
 
+Deno.test("a newer draw that a blur started keeps the focus where it put it", () => {
+  const doc = new FakeDocument();
+  const root = doc.createElement("main");
+  let step = 0;
+  const dialog = h("div", {
+    key: "d",
+    overlay: { kind: "menu", close: { type: "pressed", id: 0 } },
+  }, h("button", { type: "button" }, "OK"));
+  const view = (): View<Action>[] =>
+    step === 0
+      ? [blurring("name")]
+      : step === 1
+      ? [blurring("name"), dialog, blurring("as", "on-create")]
+      : [dialog, blurring("as"), blurring("other", "on-create")];
+  const render = renderer<Action>(root, doc, () => {
+    if (step === 1) {
+      step = 2;
+      render(view());
+    }
+  });
+  render(view());
+  root.all("input")[0]!.focus();
+  step = 1;
+  render(view());
+  assert.equal(
+    doc.activeElement,
+    root.all("input").find((i) => i.getAttribute("name") === "other"),
+  );
+});
+
 Deno.test("typing in another field gives the first one's blur, as in a browser", () => {
   const { root, actions, render } = setup();
   render([blurring("a"), blurring("b")]);

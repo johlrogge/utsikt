@@ -105,6 +105,8 @@ export function renderer<A extends Tagged>(
   let opened: Open<A>[] = [];
   // The element that this draw created to take the focus, the last one if many.
   let focusing: { node: HostElement; select: boolean } | null = null;
+  // Counts the draws, so that one that a blur started inside another can be told.
+  let draws = 0;
   // The events that a node's own listener turned into an action.
   const handled = new WeakSet<Event>();
   // A click outside the top menu closes it, judged when the click begins, so that a
@@ -147,7 +149,9 @@ export function renderer<A extends Tagged>(
     doc[change]("click", onClickBegins, { capture: true });
   }
   return (views) => {
+    const draw = ++draws;
     trail = [];
+    lost = null;
     opened = [];
     focusing = null;
     patchChildren(top, views);
@@ -163,8 +167,10 @@ export function renderer<A extends Tagged>(
     const last = opened.at(-1);
     const restore = lost && !root.contains(doc.activeElement) ? lost : null;
     lost = null;
-    if (created && focusCreated(created)) return;
-    if (last && focusFirst(last.mounted)) return;
+    // A blur that drew again has put the focus where the newer draw wants it.
+    const newer = () => draws !== draw;
+    if (created && (focusCreated(created) || newer())) return;
+    if (last && (focusFirst(last.mounted) || newer())) return;
     if (restore && !dropped.toReversed().some(focusOpener)) refocus(restore);
   };
 
