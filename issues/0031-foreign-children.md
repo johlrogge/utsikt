@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 ---
 
 # An element drawn with no children keeps what the page put in it
@@ -13,3 +13,5 @@ MDMA's Up next (modular-digital-music-array#274) moves onto utsikt a frame at a 
 - The README says that utsikt leaves alone what it didn't draw inside an element it draws with no children, for as long as the element is kept, and a test shows it across redraws, a reorder of its siblings, and a focus inside it.
 
 A contract for the operator to agree to: it is a seam between utsikt and code that isn't utsikt's.
+
+Declined by the operator (question 776): utsikt makes no such promise, and a page should not rely on it. Closed without a change.
