@@ -15,4 +15,4 @@ MDMA's track menu (modular-digital-music-array#272) sits over a track list whose
 
 Done: the click is judged when it begins, in the capture phase. When an element of the page with a click action is under it, the close comes right after that element's action, as a toggle needs; when there is none, it comes at once, so no stop can keep the menu open.
 
-Left open: a listener that stops the click between the document and an element with a click action, or that calls `stopImmediatePropagation` in a capture listener on the document added before the menu opened, still keeps the close from coming.
+Left open: the close doesn't come when the click is stopped before utsikt's listener, in a capture listener on `window`, or with `stopImmediatePropagation` in one on the document added before this renderer began to listen, which is when its first overlay opened. Nor when it is stopped between the document and the first element with a click action. With click actions nested, the innermost one's comes before the close and the others' after it.

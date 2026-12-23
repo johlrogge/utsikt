@@ -106,7 +106,8 @@ export function renderer<A extends Tagged>(
   // A click outside the top menu closes it, judged when the click begins, so that a
   // page that stops the click can't keep the menu open. The close comes after the
   // action of the element of the page that hears the click, as a toggle needs, and at
-  // once when there is none.
+  // once when there is none. With click actions nested, the innermost one's comes
+  // before the close, and the others' after it: the inner one may stop the click.
   const outside = new WeakMap<Event, Open<A>>();
   const onClickBegins = (event: Event) => {
     const open = stack.at(-1);
@@ -114,10 +115,17 @@ export function renderer<A extends Tagged>(
     const target = event.target as HostNode | null;
     if (menu?.overlay?.kind !== "menu" || menu.node.contains(target)) return;
     outside.set(event, open!);
-    if (!elements(top).some((m) => m.on.click && m.node.contains(target))) {
-      closeOutside(event);
-    }
+    if (!heardOnTheWay(target)) closeOutside(event);
   };
+  // Whether an element with a click action is on the way down to the target.
+  function heardOnTheWay(target: HostNode | null): boolean {
+    let at: Mounted<A> | undefined = top;
+    while (at && "children" in at) {
+      if (at !== top && at.on.click) return true;
+      at = at.children.find((child) => child.node.contains(target));
+    }
+    return false;
+  }
   function closeOutside(event: Event): void {
     const open = outside.get(event);
     outside.delete(event);

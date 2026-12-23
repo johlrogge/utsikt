@@ -240,9 +240,13 @@ export class FakeDocument implements HostDocument {
     ];
     for (const [at, listeners] of phases) {
       event.currentTarget = at;
-      for (const l of listeners) {
+      // As in a browser: a listener removed during the event is skipped, and the
+      // others are all heard.
+      for (const l of [...listeners]) {
         if (immediate) break;
-        if (l.type === type) l.listener(event as unknown as Event);
+        if (l.type === type && listeners.includes(l)) {
+          l.listener(event as unknown as Event);
+        }
       }
       if (event.propagationStopped) break;
     }

@@ -312,6 +312,51 @@ Deno.test("the opener's own action comes before the close, even when it stops th
   assert.deepEqual(actions, [{ type: "pressed", which: "More" }, closed("m")]);
 });
 
+Deno.test("a click element that gives no action still closes the menu", () => {
+  const { root, actions, render } = setup();
+  render([
+    h("p", { on: { click: () => null } }, "Text"),
+    menu("m", button("Rename")),
+  ]);
+  root.all("p")[0]!.click();
+  assert.deepEqual(actions, [closed("m")]);
+});
+
+Deno.test("with click actions nested, the close comes after the innermost one's", () => {
+  const { actions, render, find } = setup();
+  render([
+    h(
+      "li",
+      { on: { click: { type: "pressed", which: "row" } } },
+      button("Play"),
+    ),
+    menu("m", button("Rename")),
+  ]);
+  find("Play").click();
+  assert.deepEqual(actions, [
+    { type: "pressed", which: "Play" },
+    closed("m"),
+    { type: "pressed", which: "row" },
+  ]);
+});
+
+Deno.test("a host that draws on Esc doesn't keep it from the page's later listeners", () => {
+  const doc = new FakeDocument();
+  const root = doc.createElement("main");
+  let open = true;
+  const view = () => open ? [menu("m", button("Rename"))] : [];
+  const render = renderer<Action>(root, doc, () => {
+    open = false;
+    render(view());
+  });
+  render(view());
+  const heard: string[] = [];
+  doc.addEventListener("keydown", () => heard.push("page"));
+  doc.press("Escape");
+  assert.equal(open, false);
+  assert.deepEqual(heard, ["page"]);
+});
+
 Deno.test("an Esc that utsikt turns into close goes on to the page's listeners", () => {
   const { doc, actions, render } = setup();
   render([menu("m", button("Rename"))]);
