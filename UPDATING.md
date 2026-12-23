@@ -55,6 +55,12 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.7.1
+
+- **Changed:** a renderer adds its listeners to the document only while an overlay is open, and removes them when the last one closes. Before, each renderer left three listeners there for good, and with them its tree. A page that is dropped with no overlay open now leaves nothing behind; draw it empty first, with `draw([])`, if one may be open.
+- **Breaks:** only a project with its own `HostDocument`, such as an in-memory DOM of its own: it needs `removeEventListener(type, listener, options?)`. `tests/dom.ts` has it.
+- **In your code:** nothing to change. A page that mounts a new renderer on each visit can draw the old one empty before it drops it.
+
 ### v0.7.0
 
 - **Changed:** dialogs and menus. `overlay: { kind: "modal" | "menu", close: action }` on a `div` or a `section` puts it on top: opening it focuses the first element inside, Esc gives `close` for the top one, Tab stays inside a modal, the page behind a modal gives no actions, a click outside a menu gives its `close`, and closing gives the focus back to the element that opened it. The new file `overlay.ts` has the types. `role` takes `"dialog"`, `"alertdialog"`, `"menu"` and `"menuitem"`, and there is `"aria-modal": "true"`. `role` also takes `"list"` and `"listitem"`, and there is the tag `small`. An element made by `h` has an `overlay` field, `undefined` without one.

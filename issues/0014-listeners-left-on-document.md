@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 ---
 
 # A renderer leaves its listeners on the document
@@ -15,3 +15,5 @@ First users: MDMA's Speakers and Updates pages (modular-digital-music-array#261)
 - A renderer with no overlay open has no listener on the document, so a page that is dropped leaves nothing behind.
 - A page can also stop a renderer, so one dropped with an overlay open leaves nothing either.
 - Tests in memory: count the document's listeners before, during and after.
+
+Built without a stop API: drawing the page empty closes its overlays, and with them the listeners. Goes with v0.7.1.
