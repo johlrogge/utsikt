@@ -84,29 +84,31 @@ install version dir src="src" tests="tests":
     echo "install: utsikt $version is in $PWD"
 
 # Merge develop into master and tag it: `release v0.1.1`. Never pushes
-release version:
+# Starts a release with git flow, from develop, once the checks pass.
+release-start version:
     #!/usr/bin/env bash
     set -euo pipefail
     version={{quote(version)}}
-    die() { echo "release: $*" >&2; exit 1; }
+    die() { echo "release-start: $*" >&2; exit 1; }
     [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "$version is not like v1.2.3"
     ! git show-ref --verify --quiet "refs/tags/$version" || die "tag $version already exists"
     [ "$(git branch --show-current)" = develop ] || die "not on develop"
-    changes=$(git status --porcelain)
-    [ -z "$changes" ] || die "there are uncommitted changes"
-    grep -qxF "### $version" UPDATING.md || die "UPDATING.md has no heading '### $version'"
-    master=$(git rev-parse --verify --quiet refs/heads/master) || die "no local branch master"
-    develop=$(git rev-parse HEAD)
+    [ -z "$(git status --porcelain)" ] || die "there are uncommitted changes"
     just check && just test && just lint || die "the checks failed"
+    git flow release start "${version#v}"
+    echo "release-start: on release/${version#v}; it needs its section in UPDATING.md, then the operator's OK"
 
-    # The checks ran on develop, so the release must have exactly its files.
-    tree=$(git merge-tree --write-tree "$master" "$develop") || die "master and develop conflict"
-    [ "$tree" = "$(git rev-parse "$develop^{tree}")" ] || die "master has changes that develop lacks"
-    commit=$(git commit-tree "$tree" -p "$master" -p "$develop" -m "chore: release $version")
-    git branch --quiet -f master "$commit"
-    git tag -a -m "utsikt $version" "$version" "$commit" || {
-      git branch --quiet -f master "$master"
-      die "no tag was made, and master is put back"
-    }
-    echo "release: $version is $(git rev-parse "$version^{commit}")"
-    echo "release: nothing is pushed; the operator pushes master, develop and $version"
+# Finishes a release with git flow: merges it into master and develop, and tags it.
+# Run it only after the operator's OK. Nothing is pushed.
+release-finish version:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    version={{quote(version)}}
+    die() { echo "release-finish: $*" >&2; exit 1; }
+    [ "$(git branch --show-current)" = "release/${version#v}" ] || die "not on release/${version#v}"
+    [ -z "$(git status --porcelain)" ] || die "there are uncommitted changes"
+    grep -qxF "### $version" UPDATING.md || die "UPDATING.md has no heading '### $version'"
+    just check && just test && just lint || die "the checks failed"
+    GIT_MERGE_AUTOEDIT=no git flow release finish -m "utsikt $version" "${version#v}"
+    echo "release-finish: $version is $(git rev-parse "$version^{commit}")"
+    echo "release-finish: nothing is pushed; the operator pushes master, develop and $version"

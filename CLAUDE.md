@@ -41,10 +41,10 @@ Ludwig: run `ludwig guide` at the start of a session, and again when the inbox s
 
 ## Git
 
-- Git flow: feature branches off `develop`.
+- Git flow, through `git flow`, never by hand-made merges and tags: `git flow feature start <name>`, and `git flow feature finish --no-ff <name>` after the review.
 - Conventional commits, subjects of at most 72 characters, no Claude attribution.
 - Never `--no-verify`. Never push; the operator pushes.
-- A release is `just release <version>`, and needs its section in `UPDATING.md`.
+- A release: `just release-start <version>`, its section in `UPDATING.md` on the release branch, then `just release-finish <version>` only after the operator's OK on the page.
 
 ## Boundaries
 
