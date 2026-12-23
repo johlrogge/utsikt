@@ -92,6 +92,7 @@ release-start version:
     die() { echo "release-start: $*" >&2; exit 1; }
     [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "$version is not like v1.2.3"
     ! git show-ref --verify --quiet "refs/tags/$version" || die "tag $version already exists"
+    [ "$(git config gitflow.prefix.versiontag)" = v ] || die "git flow's version tag prefix is not v"
     [ "$(git branch --show-current)" = develop ] || die "not on develop"
     [ -z "$(git status --porcelain)" ] || die "there are uncommitted changes"
     just check && just test && just lint || die "the checks failed"
@@ -105,10 +106,12 @@ release-finish version:
     set -euo pipefail
     version={{quote(version)}}
     die() { echo "release-finish: $*" >&2; exit 1; }
+    [ "$(git config gitflow.prefix.versiontag)" = v ] || die "git flow's version tag prefix is not v"
     [ "$(git branch --show-current)" = "release/${version#v}" ] || die "not on release/${version#v}"
     [ -z "$(git status --porcelain)" ] || die "there are uncommitted changes"
     grep -qxF "### $version" UPDATING.md || die "UPDATING.md has no heading '### $version'"
     just check && just test && just lint || die "the checks failed"
     GIT_MERGE_AUTOEDIT=no git flow release finish -m "utsikt $version" "${version#v}"
-    echo "release-finish: $version is $(git rev-parse "$version^{commit}")"
+    commit=$(git rev-parse --verify --quiet "$version^{commit}") || die "git flow made no tag $version"
+    echo "release-finish: $version is $commit"
     echo "release-finish: nothing is pushed; the operator pushes master, develop and $version"
