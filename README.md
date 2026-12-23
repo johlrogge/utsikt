@@ -136,7 +136,7 @@ Only one menu is open at a time, so one anchor name will do. It needs Chrome 125
 
 ## Values for the CSS
 
-The look belongs to the page's CSS, so `style` takes custom properties only: values for the CSS to read, set with `style.setProperty`, so a value can't add a property of its own. A name without `--`, or a value the browser can't parse, such as a `;` outside quotes, throws. A cover with a placeholder worked out from the recording:
+The look belongs to the page's CSS, so `style` takes custom properties only: values for the CSS to read, set with `style.setProperty`, so a value can't add a property of its own. A name without `--`, or a value the browser can't parse, such as a `;` outside quotes, throws. utsikt reads the value back to know, so a browser that keeps a value in another form than it was given, as an old WebKit may with comments or escapes in it, would throw too; keep values plain. A cover with a placeholder worked out from the recording:
 
 ```ts
 h("div", {

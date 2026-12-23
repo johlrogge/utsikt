@@ -155,7 +155,7 @@ export class FakeElement extends FakeNode implements HostElement {
 /**
  * The custom properties of an element. As in a browser, a value is trimmed, an empty one
  * removes the property, and one that can't be parsed (a `;` or a bracket that is not
- * closed, outside quotes) is ignored.
+ * closed, outside quotes, or `!important`) is ignored.
  */
 export class FakeStyle {
   readonly properties = new Map<string, string>();
@@ -179,9 +179,13 @@ export class FakeStyle {
 
 function parses(value: string): boolean {
   const open: string[] = [];
+  if (/!\s*important$/i.test(value)) return false;
   let quote: string | null = null;
+  let escaped = false;
   for (const c of value) {
-    if (quote) {
+    if (escaped) escaped = false;
+    else if (c === "\\") escaped = true;
+    else if (quote) {
       if (c === quote) quote = null;
     } else if (c === '"' || c === "'") quote = c;
     else if ("([{".includes(c)) open.push(c);

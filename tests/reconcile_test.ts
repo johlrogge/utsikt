@@ -239,6 +239,11 @@ Deno.test("a style that the browser refuses, or that is no custom property, thro
     () => render([h("div", { style: { "--x": "a;b" } })]),
     /refused --x/,
   );
+  assert.throws(
+    () => render([h("div", { style: { "--x": "red !important" } })]),
+    /refused --x/,
+  );
+  render([h("div", { style: { "--x": '"a\\"b;"' } })]);
   const style = { color: "red" };
   assert.throws(() => render([h("div", { style })]), /color is not a custom/);
 });
