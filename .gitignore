@@ -9,3 +9,6 @@ devenv.local.nix
 
 # personal Claude Code settings
 .claude/settings.local.json
+
+# the built site
+site/dist/
