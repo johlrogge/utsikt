@@ -31,6 +31,8 @@ export interface HostElement extends HostNode {
   removeChild(node: HostNode): unknown;
   /** Takes the focus, if the element can have it. */
   focus(): void;
+  /** Selects a field's text; other elements have none. */
+  select?(): void;
 }
 
 export interface HostDocument {
@@ -101,6 +103,10 @@ export function renderer<A extends Tagged>(
   // The open overlays, the top one last, and those that this draw opened.
   let stack: Open<A>[] = [];
   let opened: Open<A>[] = [];
+  // The element that this draw created to take the focus, the last one if many.
+  let focusing: { node: HostElement; select: boolean } | null = null;
+  // Counts the draws, so that one that a blur started inside another can be told.
+  let draws = 0;
   // The events that a node's own listener turned into an action.
   const handled = new WeakSet<Event>();
   // A click outside the top menu closes it, judged when the click begins, so that a
@@ -143,8 +149,11 @@ export function renderer<A extends Tagged>(
     doc[change]("click", onClickBegins, { capture: true });
   }
   return (views) => {
+    const draw = ++draws;
     trail = [];
+    lost = null;
     opened = [];
+    focusing = null;
     patchChildren(top, views);
     const { kept, dropped } = closed(
       stack,
@@ -152,13 +161,28 @@ export function renderer<A extends Tagged>(
     );
     stack = kept;
     listen(stack.length > 0);
-    if (lost && !root.contains(doc.activeElement)) {
-      if (!dropped.toReversed().some(focusOpener)) refocus(lost);
-    }
-    lost = null;
+    // One move of the focus per draw, since each move gives the element it leaves a
+    // blur, and a blur may draw again: read all first, and then move it once.
+    const created = focusing;
     const last = opened.at(-1);
-    if (last) focusFirst(last.mounted);
+    const restore = lost && !root.contains(doc.activeElement) ? lost : null;
+    lost = null;
+    // A blur that drew again has put the focus where the newer draw wants it.
+    const newer = () => draws !== draw;
+    if (created && (focusCreated(created) || newer())) return;
+    if (last && (focusFirst(last.mounted) || newer())) return;
+    if (restore && !dropped.toReversed().some(focusOpener)) refocus(restore);
   };
+
+  function focusCreated(
+    { node, select }: { node: HostElement; select: boolean },
+  ): boolean {
+    if (!root.contains(node)) return false;
+    node.focus();
+    if (doc.activeElement !== node) return false;
+    if (select) node.select?.();
+    return true;
+  }
 
   function focusOpener({ opener }: Open<A>): boolean {
     if (!opener || !root.contains(opener)) return false;
@@ -237,6 +261,12 @@ export function renderer<A extends Tagged>(
       identity,
       doc.createElementNS(namespace, view.tag),
     );
+    if (view.focus) {
+      focusing = {
+        node: mounted.node,
+        select: view.focus === "select-on-create",
+      };
+    }
     if (view.overlay) {
       const open = { mounted, opener: doc.activeElement };
       stack.push(open);

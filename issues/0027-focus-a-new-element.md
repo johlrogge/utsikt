@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 ---
 
 # Focus an element that a draw adds, and select its text
@@ -14,3 +14,5 @@ MDMA's Bin page (modular-digital-music-array#273) opens a "Restore as…" field 
 - A redraw that keeps the element doesn't take the focus back.
 
 Design is open: an attribute such as `focus: "on-create" | "select-on-create"`, how it goes with an overlay's own first focus, and what `HostElement` needs (`select()`).
+
+Done: `focus: "on-create" | "select-on-create"` on `input`, `textarea` and `button`, kept out of the attributes like `overlay`. It comes after an overlay's own first focus, so it wins; if a draw creates several, the last one has it. `HostElement` has an optional `select()`.

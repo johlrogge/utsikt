@@ -113,7 +113,24 @@ export class FakeElement extends FakeNode implements HostElement {
     const can = this.parent !== null && !this.attributes.has("disabled") &&
       (field || this.attributes.has("tabindex") ||
         (this.tag === "a" && this.attributes.has("href")));
-    if (can) this.doc.activeElement = this;
+    if (!can || this.doc.activeElement === this) return;
+    const left = this.doc.activeElement;
+    this.doc.activeElement = this;
+    if (left instanceof FakeElement) left.fire("blur");
+  }
+
+  /** What a user does: leave the field, so that nothing has the focus. */
+  blur(): void {
+    if (this.doc.activeElement !== this) return;
+    this.doc.activeElement = null;
+    this.fire("blur");
+  }
+
+  /** The selected part of a field's text, as start and end, once `select` ran. */
+  selection: readonly [number, number] | null = null;
+
+  select(): void {
+    this.selection = [0, this.value.length];
   }
 
   /** What a user does: click the element. The focus stays where it is. */
@@ -129,7 +146,7 @@ export class FakeElement extends FakeNode implements HostElement {
 
   /** What a user does: focus the field and change its text. */
   type(text: string): void {
-    this.doc.activeElement = this;
+    this.focus();
     this.#value = text;
     this.fire("input");
   }

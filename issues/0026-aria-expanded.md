@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 ---
 
 # `aria-expanded` on `button`, for MDMA's Bin
@@ -13,3 +13,5 @@ MDMA's Bin page (modular-digital-music-array#273) has a button that opens an inl
 - `button` takes `"aria-expanded"`, in HTML's own `"true"`/`"false"` like the other aria states, checked by a type test.
 
 Size: 1 line in `view.ts`.
+
+Done.

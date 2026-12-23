@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 ---
 
 # A `blur` or `focusout` event on inputs
@@ -13,3 +13,5 @@ MDMA's Bin page (modular-digital-music-array#273) closes its "Restore as…" fie
 - Text inputs (and `textarea`) give `blur`, tested on the fake DOM.
 
 Design is open: `blur` or `focusout` (which bubbles), and whether a field that a draw removes gives one.
+
+Done: `blur` on `input` and `textarea`. The fake DOM gives it when the focus moves on, or with `blur()`; not for a field that a draw removes, where browsers differ.
