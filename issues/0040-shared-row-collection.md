@@ -17,3 +17,9 @@ Recommended: nothing in utsikt now. Measure first (#33) still gates it; per-row 
 ## Done when
 
 The operator decides: whether utsikt owns data structures for the state at all (a change to VISION.md), whether measuring first still gates this, whether MDMA needs virtual scrolling of 20k rows or appending by 60 is enough, and whether its edits are mostly in place or in the middle.
+
+Decided by the operator (question 803):
+
+- utsikt owns view and behaviour only. For data it gives interfaces that pages implement, and helper functions that work on them, never a data structure of its own.
+- Measuring first (#33) still gates this.
+- Virtual scrolling is attractive; asked MDMA whether it needs it.
