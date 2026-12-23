@@ -43,9 +43,12 @@ Its maker first; it scratches our own itch. Ludwig's page uses it today, MDMA's 
 - A big component collection.
 - JSX.
 
+## Decided
+
+- **Shared behaviours.** utsikt comes with a few small behaviours that must be the same on every page, such as menus and dialogs that handle focus and Esc. They are state and actions like the rest of the page, never components with a look: how they look belongs to the page. Decided on 2026-12-23, for MDMA's console.
+
 ## Open points
 
 To decide when a page needs one of them.
 
 - A router: out, or later when a page needs one?
-- "Consistent UX": should utsikt come with a few small shared behaviours, such as menus and dialogs that handle focus and Esc, or only the means to write them?
