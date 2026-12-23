@@ -103,19 +103,28 @@ export function renderer<A extends Tagged>(
   let opened: Open<A>[] = [];
   // The events that a node's own listener turned into an action.
   const handled = new WeakSet<Event>();
-  // Only a menu that was on top when the click began: a host may draw between the
-  // listeners, so the click that opened a menu could otherwise close it.
-  const clickedOver = new WeakMap<Event, Open<A> | undefined>();
+  // A click outside the top menu closes it, decided when the click begins: a host may
+  // draw between the listeners, so the click that opened a menu could otherwise close
+  // it. The close comes after the page's own listeners, at the document, or when one of
+  // them stops the click, so a page that stops it still closes the menu.
+  const outside = new WeakMap<Event, Open<A>>();
   const onClickBegins = (event: Event) => {
-    clickedOver.set(event, stack.at(-1));
+    const top = stack.at(-1);
+    const menu = top?.mounted;
+    if (menu?.overlay?.kind !== "menu") return;
+    if (menu.node.contains(event.target as HostNode | null)) return;
+    outside.set(event, top!);
+    const stop = event.stopPropagation.bind(event);
+    event.stopPropagation = () => {
+      stop();
+      onClick(event);
+    };
   };
   const onClick = (event: Event) => {
-    const open = clickedOver.get(event);
-    const menu = open?.mounted;
-    const inside = menu?.node.contains(event.target as HostNode | null);
-    if (open === stack.at(-1) && menu?.overlay?.kind === "menu" && !inside) {
-      dispatch(menu.overlay.close);
-    }
+    const open = outside.get(event);
+    outside.delete(event);
+    const close = open?.mounted.overlay?.close;
+    if (open === stack.at(-1) && close) dispatch(close);
   };
   // The document hears from this renderer only while an overlay is open, so a page
   // that is dropped, or drawn empty first, leaves nothing behind.
@@ -164,6 +173,8 @@ export function renderer<A extends Tagged>(
     if (at < 0) return void focusFirst(open);
     for (let step = 1; step <= order.length; step++) {
       const next = order[(at + key.by * step + order.length) % order.length]!;
+      // As in a browser, Tab passes by what only a script may focus.
+      if (next.node.getAttribute("tabindex") === "-1") continue;
       next.node.focus();
       if (doc.activeElement !== order[at]!.node) return;
     }
@@ -187,11 +198,13 @@ export function renderer<A extends Tagged>(
     }
   }
 
+  // What is inside comes first: a menu that can have the focus itself, with
+  // tabindex -1, has it only when nothing in it can.
   function focusFirst(mounted: Mounted<A>): boolean {
     if (!("children" in mounted)) return false;
+    if (mounted.children.some(focusFirst)) return true;
     mounted.node.focus();
-    return doc.activeElement === mounted.node ||
-      mounted.children.some(focusFirst);
+    return doc.activeElement === mounted.node;
   }
 
   function emptyElement(

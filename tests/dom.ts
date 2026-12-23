@@ -157,6 +157,9 @@ export interface FakeEvent {
   currentTarget: FakeElement | FakeDocument;
   defaultPrevented: boolean;
   preventDefault(): void;
+  /** Set by `stopPropagation`: the event goes to no node after the one it is at. */
+  propagationStopped: boolean;
+  stopPropagation(): void;
 }
 
 /** The keys held with a press. */
@@ -213,6 +216,10 @@ export class FakeDocument implements HostDocument {
       preventDefault() {
         this.defaultPrevented = true;
       },
+      propagationStopped: false,
+      stopPropagation() {
+        this.propagationStopped = true;
+      },
       ...props,
     };
     const path: FakeElement[] = [];
@@ -229,6 +236,7 @@ export class FakeDocument implements HostDocument {
       for (const l of listeners) {
         if (l.type === type) l.listener(event as unknown as Event);
       }
+      if (event.propagationStopped) break;
     }
     return event;
   }

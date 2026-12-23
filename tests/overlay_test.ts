@@ -274,6 +274,58 @@ Deno.test("a click that swaps one menu for another, drawn at once, keeps the new
   assert.equal(open, "B");
 });
 
+Deno.test("a click outside a menu closes it, even when the page stops it", () => {
+  const { root, actions, render, find } = setup();
+  const page = [h("p", {}, "Drag"), button("More")];
+  render([...page, menu("m", button("Rename"))]);
+  // A drag handle of the page's own, outside utsikt, that stops every click.
+  const handle = root.all("p")[0]!;
+  handle.addEventListener("click", (e) => e.stopPropagation());
+  handle.click();
+  assert.deepEqual(actions, [closed("m")]);
+  find("Rename").addEventListener("click", (e) => e.stopPropagation());
+  find("Rename").click();
+  assert.deepEqual(actions, [closed("m"), {
+    type: "pressed",
+    which: "Rename",
+  }]);
+});
+
+Deno.test("a menu with nothing enabled takes the focus itself, with tabindex -1", () => {
+  const { doc, root, render, find } = setup();
+  const loading = (items: View<Action>[]) =>
+    h("div", {
+      key: "m",
+      role: "menu",
+      tabindex: "-1",
+      overlay: { kind: "menu", close: closed("m") },
+    }, ...items);
+  render([button("More")]);
+  find("More").focus();
+  render([button("More"), loading([button("Loading…", "disabled")])]);
+  assert.equal(doc.activeElement, root.all("div")[0]);
+  render([button("More")]);
+  render([button("More"), loading([button("Rename")])]);
+  assert.equal(doc.activeElement, find("Rename"));
+});
+
+Deno.test("Tab in a modal passes by an element with tabindex -1", () => {
+  const { doc, render, find } = setup();
+  render([h(
+    "section",
+    {
+      tabindex: "-1",
+      overlay: { kind: "modal", close: closed("d") },
+    },
+    button("A"),
+    button("B"),
+  )]);
+  assert.equal(doc.activeElement, find("A"));
+  doc.press("Tab");
+  doc.press("Tab");
+  assert.equal(doc.activeElement, find("A"));
+});
+
 Deno.test("a menu doesn't keep Tab inside", () => {
   const { doc, render, find } = setup();
   render([button("More"), menu("m", button("Rename"), button("Delete"))]);

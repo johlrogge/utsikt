@@ -138,6 +138,24 @@ Deno.test("a value that is its attribute's name is written as it is", () => {
   assert.equal(node!.getAttribute("title"), "title");
 });
 
+Deno.test("the fake DOM stops an event where stopPropagation is called", () => {
+  const doc = new FakeDocument();
+  const outer = doc.createElement("div");
+  const inner = doc.createElement("button");
+  outer.insertBefore(inner, null);
+  const heard: string[] = [];
+  outer.addEventListener("click", () => heard.push("outer"));
+  doc.addEventListener("click", () => heard.push("document"));
+  inner.addEventListener("click", (e) => {
+    heard.push("inner");
+    e.stopPropagation();
+  });
+  inner.addEventListener("click", () => heard.push("inner, later"));
+  const event = inner.click();
+  assert.deepEqual(heard, ["inner", "inner, later"]);
+  assert.ok(event.propagationStopped);
+});
+
 Deno.test("a data attribute reaches the node", () => {
   const { root, render } = setup();
   render([h("div", { "data-state": "open" })]);
