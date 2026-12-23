@@ -59,6 +59,8 @@ interface Tags extends SvgTags {
   b: Plain;
   small: Plain;
   em: Plain;
+  /** Text in another voice, such as a term or a title. */
+  i: Plain;
   strong: Plain;
   code: Plain;
   pre: Plain;
