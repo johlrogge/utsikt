@@ -222,6 +222,27 @@ Deno.test("custom properties are set, changed and removed, and nothing else", ()
   assert.deepEqual(actions, [{ type: "typed", text: "no cover" }]);
 });
 
+Deno.test("a style leaves an equal value alone, and removes what is left out", () => {
+  const { root, render } = setup();
+  render([h("svg", { viewBox: "0 0 1 1", style: { "--hue": " 212 " } })]);
+  const [node] = root.all("svg");
+  assert.equal(node!.style.getPropertyValue("--hue"), "212");
+  render([h("svg", { viewBox: "0 0 1 1", style: { "--hue": " 212 " } })]);
+  assert.equal(node!.style.writes, 1);
+  render([h("svg", { viewBox: "0 0 1 1" })]);
+  assert.deepEqual([...node!.style.properties], []);
+});
+
+Deno.test("a style that the browser refuses, or that is no custom property, throws", () => {
+  const { render } = setup();
+  assert.throws(
+    () => render([h("div", { style: { "--x": "a;b" } })]),
+    /refused --x/,
+  );
+  const style = { color: "red" };
+  assert.throws(() => render([h("div", { style })]), /color is not a custom/);
+});
+
 Deno.test("a data attribute reaches the node", () => {
   const { root, render } = setup();
   render([h("div", { "data-state": "open" })]);

@@ -287,10 +287,16 @@ export function renderer<A extends Tagged>(
     mounted.style = { ...mounted.style, ...style };
     const { style: node } = mounted.node;
     for (const name of Object.keys(mounted.style) as (keyof Style)[]) {
-      const wanted = style[name];
-      if (wanted === undefined) node.removeProperty(name);
-      else if (node.getPropertyValue(name) !== wanted) {
-        node.setProperty(name, wanted);
+      // The type stops a literal with other properties, but not one in a variable.
+      if (!name.startsWith("--")) {
+        throw new Error(`style: ${name} is not a custom property`);
+      }
+      // A browser trims a value, and leaves the old one for a value it can't parse.
+      const wanted = style[name]?.trim() ?? "";
+      if (node.getPropertyValue(name) === wanted) continue;
+      node.setProperty(name, wanted);
+      if (node.getPropertyValue(name) !== wanted) {
+        throw new Error(`style: the browser refused ${name}: ${wanted}`);
       }
     }
     mounted.style = style;

@@ -152,20 +152,44 @@ export class FakeElement extends FakeNode implements HostElement {
   }
 }
 
-/** The custom properties of an element. */
+/**
+ * The custom properties of an element. As in a browser, a value is trimmed, an empty one
+ * removes the property, and one that can't be parsed (a `;` or a bracket that is not
+ * closed, outside quotes) is ignored.
+ */
 export class FakeStyle {
   readonly properties = new Map<string, string>();
+  /** How often a value was set, ignored ones too. */
+  writes = 0;
   getPropertyValue(name: string): string {
     return this.properties.get(name) ?? "";
   }
   setProperty(name: string, value: string): void {
-    this.properties.set(name, value);
+    this.writes++;
+    const trimmed = value.trim();
+    if (trimmed === "") this.properties.delete(name);
+    else if (parses(trimmed)) this.properties.set(name, trimmed);
   }
   removeProperty(name: string): string {
     const value = this.getPropertyValue(name);
     this.properties.delete(name);
     return value;
   }
+}
+
+function parses(value: string): boolean {
+  const open: string[] = [];
+  let quote: string | null = null;
+  for (const c of value) {
+    if (quote) {
+      if (c === quote) quote = null;
+    } else if (c === '"' || c === "'") quote = c;
+    else if ("([{".includes(c)) open.push(c);
+    else if (")]}".includes(c)) {
+      if (open.pop() !== "([{"[")]}".indexOf(c)]) return false;
+    } else if (c === ";" && open.length === 0) return false;
+  }
+  return quote === null && open.length === 0;
 }
 
 /** The part of an event that listeners read, with what they did to it. */

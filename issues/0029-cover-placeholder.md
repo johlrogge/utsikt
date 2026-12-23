@@ -16,4 +16,4 @@ MDMA's Recordings rows (modular-digital-music-array#273, next) show a cover, or 
 
 Design is open: whether utsikt takes a `style` at all, which goes against keeping the look in the page's CSS.
 
-Decided by the operator (question 766): custom properties only. Done: `style?: { "--name": value }` on every element, written with `style.setProperty` so a value can't add properties of its own; `"aria-hidden": "true"`; `img` gives `error`. `HostElement` has a `style`, and an element made by `h` a `style` field.
+Decided by the operator (question 766): custom properties only. Done: `style?: { "--name": value }` on every element, written with `style.setProperty` so a value can't add properties of its own, and a name without `--` or a value the browser refuses throws; `"aria-hidden": "true"`; `img` gives `error`. `HostElement` has a `style`, and an element made by `h` a `style` field.
