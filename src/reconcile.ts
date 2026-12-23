@@ -34,6 +34,11 @@ export interface HostDocument {
     listener: (event: Event) => void,
     options?: { capture: true },
   ): void;
+  removeEventListener(
+    type: string,
+    listener: (event: Event) => void,
+    options?: { capture: true },
+  ): void;
   createElementNS(namespace: string | null, tag: string): HostElement;
   createTextNode(data: string): HostText;
 }
@@ -91,21 +96,31 @@ export function renderer<A extends Tagged>(
   let opened: Open<A>[] = [];
   // The events that a node's own listener turned into an action.
   const handled = new WeakSet<Event>();
-  doc.addEventListener("keydown", onKeydown);
   // Only a menu that was on top when the click began: a host may draw between the
   // listeners, so the click that opened a menu could otherwise close it.
   const clickedOver = new WeakMap<Event, Open<A> | undefined>();
-  doc.addEventListener("click", (event) => {
+  const onClickBegins = (event: Event) => {
     clickedOver.set(event, stack.at(-1));
-  }, { capture: true });
-  doc.addEventListener("click", (event) => {
+  };
+  const onClick = (event: Event) => {
     const open = clickedOver.get(event);
     const menu = open?.mounted;
     const inside = menu?.node.contains(event.target as HostNode | null);
     if (open === stack.at(-1) && menu?.overlay?.kind === "menu" && !inside) {
       dispatch(menu.overlay.close);
     }
-  });
+  };
+  // The document hears from this renderer only while an overlay is open, so a page
+  // that is dropped, or drawn empty first, leaves nothing behind.
+  let listening = false;
+  function listen(on: boolean): void {
+    if (on === listening) return;
+    listening = on;
+    const change = on ? "addEventListener" : "removeEventListener";
+    doc[change]("keydown", onKeydown);
+    doc[change]("click", onClickBegins, { capture: true });
+    doc[change]("click", onClick);
+  }
   return (views) => {
     trail = [];
     opened = [];
@@ -115,6 +130,7 @@ export function renderer<A extends Tagged>(
       (e) => root.contains(e.mounted.node),
     );
     stack = kept;
+    listen(stack.length > 0);
     if (lost && !root.contains(doc.activeElement)) {
       if (!dropped.toReversed().some(focusOpener)) refocus(lost);
     }

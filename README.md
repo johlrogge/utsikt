@@ -108,7 +108,7 @@ When the view has it, utsikt:
 - in a `menu`, gives `close` on a click outside it;
 - when the view leaves it out, gives the focus back to the element that had it when it opened, if the focus was inside.
 
-A click on the button that opens a menu comes before the click outside, so closing must be safe to do twice. How an overlay looks, and its backdrop, belong to the page's CSS; utsikt draws none.
+A click on the button that opens a menu comes before the click outside, so closing must be safe to do twice. The renderer listens on the document only while an overlay is open, so a page that you drop leaves nothing behind; draw it empty first if an overlay may be open. How an overlay looks, and its backdrop, belong to the page's CSS; utsikt draws none.
 
 ## Use it in a project
 
