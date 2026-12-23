@@ -1,8 +1,8 @@
 // The part of the DOM that the reconciler uses, in memory. Like in a browser, taking a
 // node out of the document drops the focus inside it, even when it is put straight back,
 // and only a field, a button, a link or an element with a tabindex can have the focus.
-// `click` and `press` send an event up through the parents to the document. A key has
-// no default action here: Tab moves the focus only if a listener moves it.
+// `click`, `press` and `pointer` send an event up through the parents to the document. A
+// key has no default action here: Tab moves the focus only if a listener moves it.
 
 import type {
   HostDocument,
@@ -100,6 +100,7 @@ export class FakeElement extends FakeNode implements HostElement {
     if (at < 0) throw new Error("insertBefore: not a child");
     this.children.splice(at, 0, node);
     node.parent = this;
+    if (node instanceof FakeElement) node.#removed = false;
   }
 
   removeChild(node: FakeNode): void {
@@ -108,6 +109,20 @@ export class FakeElement extends FakeNode implements HostElement {
     if (node.contains(this.doc.activeElement)) this.doc.activeElement = null;
     this.children.splice(at, 1);
     node.parent = null;
+    if (node instanceof FakeElement) node.#removed = true;
+    // As in a browser, a node that leaves the document loses its pointers' capture.
+    for (const [id, at] of this.doc.pointers) {
+      if (!at || !node.contains(at)) continue;
+      this.doc.pointers.set(id, null);
+      this.doc.dispatch(null, "lostpointercapture", { pointerId: id });
+    }
+  }
+
+  // Taken out of a parent: a node is in the document unless it, or the top above it, is.
+  #removed = false;
+
+  get connected(): boolean {
+    return this.parent ? this.parent.connected : !this.#removed;
   }
 
   focus(): void {
@@ -139,6 +154,57 @@ export class FakeElement extends FakeNode implements HostElement {
 
   select(): void {
     this.selection = [0, this.value.length];
+  }
+
+  /** Where the element is on the screen, for `getBoundingClientRect`; a test sets it. */
+  rect = { x: 0, y: 0, width: 0, height: 0 };
+
+  getBoundingClientRect() {
+    const { x, y, width, height } = this.rect;
+    const box = { left: x, top: y, right: x + width, bottom: y + height };
+    return { ...this.rect, ...box };
+  }
+
+  /** The pointer captured here, until it is up or the node leaves the document. */
+  get captured(): number | null {
+    const at = [...this.doc.pointers].find(([, el]) => el === this);
+    return at?.[0] ?? null;
+  }
+
+  setPointerCapture(pointerId: number): void {
+    if (!this.connected) {
+      throw new Error("InvalidStateError: not in the document");
+    }
+    if (!this.doc.pointers.has(pointerId)) {
+      throw new Error(`NotFoundError: pointer ${pointerId} is not down`);
+    }
+    this.doc.pointers.set(pointerId, this);
+  }
+
+  /**
+   * What a user does with a pointer over the element. As in a browser, a touch is
+   * captured by the element it begins on, a captured pointer's events go to the element
+   * that captured it, and that element gets `lostpointercapture` when it is up.
+   */
+  pointer(type: PointerType, init: PointerInit = {}): FakeEvent {
+    const props = {
+      clientX: 0,
+      clientY: 0,
+      pointerId: 1,
+      pointerType: "mouse",
+      ...init,
+    };
+    const { pointers } = this.doc;
+    const id = props.pointerId;
+    const touch = props.pointerType === "touch";
+    if (type === "pointerdown") pointers.set(id, touch ? this : null);
+    const event = this.doc.dispatch(pointers.get(id) ?? this, type, props);
+    if (type === "pointerup" || type === "pointercancel") {
+      const lost = pointers.get(id);
+      pointers.delete(id);
+      if (lost) this.doc.dispatch(lost, "lostpointercapture", props);
+    }
+    return event;
   }
 
   /** What a user does: click the element. The focus stays where it is. */
@@ -233,6 +299,13 @@ export interface FakeEvent {
   stopImmediatePropagation(): void;
 }
 
+export type PointerType = `pointer${"down" | "move" | "up" | "cancel"}`;
+
+/** What a pointer event tells, each with a default. */
+export type PointerInit = Partial<
+  Pick<PointerEvent, "clientX" | "clientY" | "pointerId" | "pointerType">
+>;
+
 /** The keys held with a press. */
 export interface Held {
   readonly shiftKey?: boolean;
@@ -246,6 +319,8 @@ export class FakeDocument implements HostDocument {
   readonly listeners: Listeners = [];
   /** The listeners added with `{ capture: true }`, which get an event first. */
   readonly capturing: Listeners = [];
+  /** The pointers that are down, each with the element that captured it, if one did. */
+  readonly pointers = new Map<number, FakeElement | null>();
 
   addEventListener(
     type: string,
