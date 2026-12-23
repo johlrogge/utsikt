@@ -55,6 +55,12 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.14.0
+
+- **Changed:** for rows that are a focus unit. `li` and `div` take `tabindex` `"0"` or `"-1"`, and give `click`, `keydown` and `focusin`. `role` takes `"button"`. Every element takes `title`, `aria-haspopup` (`"menu"` or `"dialog"`) and `aria-keyshortcuts`. `button` takes `tabindex: "-1"` and `aria-disabled`. Where utsikt moves the focus itself, when an overlay opens or a focused element is removed, it takes the first element in the Tab order, and one with `tabindex="-1"` only when there is none.
+- **Breaks:** only tests that read `tests/dom.ts` closely: `focus()` now gives `focusout` to the element it leaves, and `focus` and `focusin` to the one it enters.
+- **In your code:** nothing to change.
+
 ### v0.13.0
 
 - **Changed:** the tag `i`, for text in another voice.

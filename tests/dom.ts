@@ -118,7 +118,13 @@ export class FakeElement extends FakeNode implements HostElement {
     if (!can || this.doc.activeElement === this) return;
     const left = this.doc.activeElement;
     this.doc.activeElement = this;
-    if (left instanceof FakeElement) left.fire("blur");
+    // As in a browser: blur and focusout on the element left, then focus and focusin.
+    if (left instanceof FakeElement) {
+      left.fire("blur");
+      this.doc.dispatch(left, "focusout");
+    }
+    this.fire("focus");
+    this.doc.dispatch(this, "focusin");
   }
 
   /** What a user does: leave the field, so that nothing has the focus. */
