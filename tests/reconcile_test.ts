@@ -32,6 +32,8 @@ Deno.test("h gives plain data, with nested lists flattened and null left out", (
       on: {},
       overlay: undefined,
       focus: undefined,
+      capture: undefined,
+      watch: undefined,
       style: {},
       children: [
         {
@@ -41,6 +43,8 @@ Deno.test("h gives plain data, with nested lists flattened and null left out", (
           on: {},
           overlay: undefined,
           focus: undefined,
+          capture: undefined,
+          watch: undefined,
           style: {},
           children: ["a"],
         },
@@ -754,6 +758,23 @@ export function typedPerTag(): void {
   });
   // @ts-expect-error only a field or a button takes the focus when created
   h("div", { focus: "on-create" });
+  // @ts-expect-error only a row, a span or a button captures the pointer
+  h("p", { capture: "pointer" });
+  h("details", {
+    open: "open",
+    // @ts-expect-error a details gives no pointer events
+    on: { pointerdown: { type: "pressed", id: 1 } },
+  });
+  // A pointer handler reads the pointer and its own node.
+  h("span", {
+    capture: "pointer",
+    on: {
+      pointermove: (e) => ({
+        type: "pressed",
+        id: e.pointerId + e.clientX + e.currentTarget.getBoundingClientRect().x,
+      }),
+    },
+  });
   // @ts-expect-error a file field has no placeholder
   h("input", { type: "file", name: "f", placeholder: "x" });
   // @ts-expect-error a style gives custom properties only, for the page's CSS to read
@@ -788,6 +809,12 @@ export function typedPerTag(): void {
   h("blockquote", {}, h("h3", {}, h("em", {}, "a")), h("h4", {}), h("h5", {}));
   h("ol", {}, h("li", {}, h("strong", {}, "b"), h("h6", {}), h("hr", {})));
   h("pre", {}, h("code", {}, "c"));
+  // Every element can be watched, with an action of the page's own.
+  h("ul", {
+    watch: { resized: ({ width }) => ({ type: "pressed", id: width }) },
+  });
+  // @ts-expect-error not one of the actions
+  h("p", { watch: { shown: { type: "other" } } });
   // The browser's own DOM fits the Host types.
   renderer<Action>(document.body, document, () => {});
 }

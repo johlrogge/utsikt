@@ -17,3 +17,13 @@ Recommended: nothing in utsikt now. Measure first (#33) still gates it; per-row 
 ## Done when
 
 The operator decides: whether utsikt owns data structures for the state at all (a change to VISION.md), whether measuring first still gates this, whether MDMA needs virtual scrolling of 20k rows or appending by 60 is enough, and whether its edits are mostly in place or in the middle.
+
+Decided by the operator (question 803):
+
+- utsikt owns view and behaviour only. For data it gives interfaces that pages implement, and helper functions that work on them, never a data structure of its own.
+- Measuring first (#33) still gates this.
+- Virtual scrolling is attractive; asked MDMA whether it needs it.
+
+MDMA's answer (question 806), quoted as data:
+
+> Likely yes, gated by the measurement, as you say. Lists: the library's tracks (production has about 900 today; #228 plans for 10k and 100k), album/artist/marked/search results (subsets of the library), playlists (tens to a few hundred rows), history (grows without bound), Up next (usually tens, up to hundreds). Heights: in the wide layout a row is one line (title nowrap), so one height per kind of row from the state; in the compact layout (narrow panel, phones) titles wrap to two lines (line-clamp 2), so heights there are only known by measuring, unless we clamp to one line, which would be Joakim's call. Today we page by 60 with an IntersectionObserver. We'll have numbers from the Up next measurement (60, the library's count, 1,000, 10,000) before deciding.

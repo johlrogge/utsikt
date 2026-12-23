@@ -185,6 +185,89 @@ A field or a button that the view marks with `focus: "on-create"` takes the focu
 
 A file field has no `value`, since browsers throw on writing one. To clear its choice after a save, change its `key`, here a count of uploads in the state: the field is made anew.
 
+## Swipe to remove
+
+`div`, `li`, `span` and `button` give `pointerdown`, `pointermove`, `pointerup`, `pointercancel` and `lostpointercapture`. A handler reads the event's `clientX`, `clientY`, `pointerType` and `pointerId`, and its own `currentTarget`'s `getBoundingClientRect()`, never another node. With `capture: "pointer"`, a `pointerdown` whose handler gives an action captures the pointer on the element, before the action, so its moves come there even outside it, and even if the action takes the element away. One that gives `null` leaves the pointer as the browser has it: a touch stays captured by the element it began on, such as a span inside the row, and a mouse by none.
+
+A gesture is state. The swipe holds `{ id, pointerId, startX, dx }`, and `swiped` is true from a swipe's end to the next `pointerdown`:
+
+```ts
+h("li", {
+  key: t.id,
+  class: "track",
+  capture: "pointer",
+  style: { "--swipe-dx": `${s.swipe?.id === t.id ? s.swipe.dx : 0}px` },
+  on: {
+    pointerdown: ({ pointerType, pointerId, clientX }) =>
+      pointerType === "touch"
+        ? { type: "swipeBegan", id: t.id, pointerId, x: clientX }
+        : s.swiped ? { type: "pressed" } : null,
+    pointermove: ({ pointerType, pointerId, clientX }) =>
+      pointerType === "touch" ? { type: "swipeMoved", pointerId, x: clientX } : null,
+    pointerup: (e) =>
+      e.pointerType === "touch"
+        ? { type: "swipeEnded", pointerId: e.pointerId, width: e.currentTarget.getBoundingClientRect().width }
+        : null,
+    pointercancel: ({ pointerId }) => ({ type: "swipeDropped", pointerId }),
+    click: { type: "opened", id: t.id },
+  },
+}, t.title);
+```
+
+```ts
+function update(s: S, a: Action): S {
+  if (a.type === "opened") return s.swiped ? s : { ...s, open: a.id };
+  if (a.type === "pressed") return { ...s, swiped: false };
+  if (a.type === "swipeBegan") {
+    const swipe = { id: a.id, pointerId: a.pointerId, startX: a.x, dx: 0 };
+    return s.swipe ? s : { ...s, swiped: false, swipe };
+  }
+  // Only the finger that began the swipe moves it.
+  const { swipe } = s;
+  if (swipe?.pointerId !== a.pointerId) return s;
+  switch (a.type) {
+    case "swipeMoved":
+      return { ...s, swipe: { ...swipe, dx: Math.min(0, a.x - swipe.startX) } };
+    case "swipeEnded": {
+      const gone = -swipe.dx > a.width / 3;
+      const tracks = s.tracks.filter((t) => !gone || t.id !== swipe.id);
+      return { ...s, tracks, swipe: null, swiped: -swipe.dx > 10 };
+    }
+    case "swipeDropped":
+      return { ...s, swipe: null };
+  }
+}
+```
+
+```css
+.track { touch-action: pan-y; translate: var(--swipe-dx) 0; }
+```
+
+Only a touch swipes. A mouse gives nothing, so it neither captures nor draws, except a press after a swipe, which ends `swiped` so that its click opens. A second finger is ignored until the first is up. A move carries where the finger is, not how far it went, so a move that comes before the draw loses nothing. Past a third of the row's width, the end removes the row; short of it, the row snaps back. `touch-action: pan-y` leaves a vertical move to the browser, which scrolls and gives `pointercancel`, and that drops the swipe. The browser may still give a click after a swipe, and the state ignores it until the next `pointerdown`; a tap that drifts by 10px or less is no swipe, so its click opens.
+
+## Size and visibility
+
+`watch` tells the page, as actions, how big an element is and when it comes into view, from one ResizeObserver and one IntersectionObserver that the renderer makes on first use. `resized` gets the size of the content box when the element is first observed and on every change, and may give `null`. A list that shows as many columns as fit:
+
+```ts
+h("ul", {
+  class: "tracks",
+  watch: { resized: ({ width }) => ({ type: "fits", columns: Math.floor(width / 160) }) },
+}, rows);
+```
+
+`shown` comes when the element comes into view, and when it is first observed in view, not when it leaves. A line that stays in view gives it again only as a new node, so a load-more line takes the page count as its `key`:
+
+```ts
+h("p", {
+  key: s.pages,
+  class: "more",
+  watch: { shown: { type: "more", page: s.pages + 1 } },
+}, "Loading…");
+```
+
+An element is observed while its view has the field, so one that is removed, or a page drawn empty, leaves nothing observed. A `shown` that the view drops and puts back is observed anew, so it comes again if the element is in view. A `HostDocument` may give its own `observers`, as `tests/dom.ts` does: there `doc.resize(el, size)`, `doc.show(el)` and `doc.deliver()` play the browser's part, and a newly observed element tells its `size` and `inView` at the next of them.
+
 ## Use it in a project
 
 A project has its own copy of utsikt's files, at a tag, and commits it. Run this in the project's git repo. `<utsikt>` is a clone of utsikt that has the tag, and `<dir>` is an existing directory, where `src` and `tests` are made if they are missing:
