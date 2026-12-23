@@ -55,6 +55,15 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.15.0
+
+- **Changed:** gestures and observers, for MDMA's track rows. `div`, `li`, `span` and `button` give `pointerdown`, `pointermove`, `pointerup`, `pointercancel` and `lostpointercapture`; a handler reads its own event and its own `currentTarget`'s rect. `capture: "pointer"` on those tags captures the pointer when a `pointerdown` gives an action, before the action. Every element takes `watch: { resized, shown }`: its size, and its coming into view, as actions, from one ResizeObserver and one IntersectionObserver that the renderer owns. See "Swipe to remove" and "Size and visibility" in `README.md`.
+- **Breaks:**
+  - A test that compares what `h` gives with `deepEqual` needs `capture: undefined` and `watch: undefined` in each element.
+  - A project with its own `HostElement` needs `setPointerCapture(pointerId)`. Its own `HostDocument` may give `observers`, else the renderer uses the browser's on first use.
+  - `tests/dom.ts`: elements have `pointer(type, init)`, `rect`, `captured`, `size` and `inView`; the document has `pointers`, `observers`, `resize`, `show` and `deliver`. Capture follows the browser: a touch is captured by its target, and a removed node lets go of its pointer.
+- **In your code:** nothing else to change.
+
 ### v0.14.0
 
 - **Changed:** for rows that are a focus unit. `li` and `div` take `tabindex` `"0"` or `"-1"`, and give `click`, `keydown` and `focusin`. `role` takes `"button"`. Every element takes `title`, `aria-haspopup` (`"menu"` or `"dialog"`) and `aria-keyshortcuts`. `button` takes `tabindex: "-1"` and `aria-disabled`. Where utsikt moves the focus itself, when an overlay opens or a focused element is removed, it takes the first element in the Tab order, and one with `tabindex="-1"` only when there is none.
