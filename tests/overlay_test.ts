@@ -20,7 +20,10 @@ function setup(doc = new FakeDocument()) {
   return { doc, root, actions, render, find };
 }
 
-const button = (which: string, disabled = false): View<Action> =>
+const button = (
+  which: string,
+  disabled: "enabled" | "disabled" = "enabled",
+): View<Action> =>
   h("button", {
     type: "button",
     key: which,
@@ -57,7 +60,7 @@ function confirm(open: boolean): View<Action>[] {
         "confirm",
         h("p", {}, "Sure?"),
         button("Cancel"),
-        button("Off", true),
+        button("Off", "disabled"),
         button("OK"),
         button("Help"),
       )
