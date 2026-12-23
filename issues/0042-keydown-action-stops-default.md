@@ -1,5 +1,5 @@
 ---
-status: doing
+status: done
 ---
 
 # A keydown that gives an action stops the key's default
@@ -23,3 +23,5 @@ Recommendation: explicit, for the same reason as capture: nothing a page didn't 
 Size: about 5 lines in `src`, a few in `tests/dom.ts` if `defaultPrevented` is missing there.
 
 Decided by the operator (question 869): explicit field.
+
+Done: `keys: "own"` on `div`, `li`, `input` and `textarea`; a keydown that gives an action stops its default, one that gives `null` keeps it. Tested in `tests/keys_own_test.ts`, README under Swipe to remove.

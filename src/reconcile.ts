@@ -120,6 +120,7 @@ interface MountedElement<A extends Tagged> {
   on: Element<A>["on"];
   overlay: Element<A>["overlay"];
   capture: Element<A>["capture"];
+  keys: Element<A>["keys"];
   watch: Element<A>["watch"];
   style: Style;
   children: readonly Mounted<A>[];
@@ -339,6 +340,7 @@ export function renderer<A extends Tagged>(
       on: {},
       overlay: undefined,
       capture: undefined,
+      keys: undefined,
       watch: undefined,
       style: {},
       children: [],
@@ -383,6 +385,7 @@ export function renderer<A extends Tagged>(
     patchEvents(element, view.on);
     element.overlay = view.overlay;
     element.capture = view.capture;
+    element.keys = view.keys;
     watch(element, view.watch);
   }
 
@@ -437,13 +440,7 @@ export function renderer<A extends Tagged>(
           ? handler(event as never)
           : handler;
         try {
-          // The gesture that the action begins follows the pointer outside the node,
-          // even when the action takes the node away.
-          if (
-            action && type === "pointerdown" && mounted.capture === "pointer"
-          ) {
-            mounted.node.setPointerCapture((event as PointerEvent).pointerId);
-          }
+          if (action) claim(mounted, type, event);
         } finally {
           if (action) {
             handled.add(event);
@@ -453,6 +450,16 @@ export function renderer<A extends Tagged>(
         }
       });
     }
+  }
+
+  // What the element owns, it takes from the browser before the action: the pointer, so
+  // that the gesture follows it outside the node even when the action takes the node
+  // away, and the key, whose default is stopped.
+  function claim(mounted: MountedElement<A>, type: string, event: Event): void {
+    if (type === "pointerdown" && mounted.capture === "pointer") {
+      mounted.node.setPointerCapture((event as PointerEvent).pointerId);
+    }
+    if (type === "keydown" && mounted.keys === "own") event.preventDefault();
   }
 
   function patchChildren(
