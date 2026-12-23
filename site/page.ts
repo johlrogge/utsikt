@@ -104,7 +104,7 @@ function view(state: State): View<Action>[] {
     h(
       "header",
       {},
-      h("h1", {}, "utsikt"),
+      h("h1", {}, h("img", { src: "logo.jpg", alt: "utsikt" })),
       h(
         "p",
         {},
