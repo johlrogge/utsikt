@@ -35,6 +35,7 @@ export interface Element<A extends Tagged> {
   readonly on: Readonly<Record<string, Handler<A, never>>>;
   readonly overlay: Overlay<A> | undefined;
   readonly focus: Focus | undefined;
+  readonly style: Style;
   readonly children: readonly View<A>[];
 }
 
@@ -85,7 +86,8 @@ interface Tags extends SvgTags {
   };
   img: {
     attrs: { src: string; alt: string; loading?: "lazy" };
-    events: never;
+    /** A cover that fails to load can be dropped from the state. */
+    events: "error";
   };
   /** Its default, loading a page, never happens: the `submit` action is all it does. */
   form: { attrs: { on: { submit: unknown } }; events: "submit" };
@@ -191,8 +193,17 @@ interface CommonAttrs {
   "aria-labelledby"?: string;
   "aria-describedby"?: string;
   "aria-busy"?: AriaState;
+  /** For what only adorns, such as a generated cover. */
+  "aria-hidden"?: "true";
+  style?: Style;
   [data: `data-${string}`]: string;
 }
+
+/**
+ * Values for the page's CSS to read, as custom properties only: the look stays in the
+ * CSS, and the view gives no colour, size or layout of its own.
+ */
+export type Style = { readonly [name: `--${string}`]: string };
 
 export type Tag = keyof Tags;
 
@@ -236,13 +247,14 @@ export type H<A extends Tagged> = <T extends Tag>(
 
 /** `h` for views whose events give actions of type `A`. */
 export function viewsOf<A extends Tagged>(): H<A> {
-  return (tag, { key, on, overlay, focus, ...attrs }, ...children) => ({
+  return (tag, { key, on, overlay, focus, style, ...attrs }, ...children) => ({
     tag,
     key,
     attrs: attrs as Element<A>["attrs"],
     on: (on ?? {}) as Element<A>["on"],
     overlay: overlay as Overlay<A> | undefined,
     focus: focus as Focus | undefined,
+    style: style ?? {},
     children: children.flat().filter((child) => child !== null),
   });
 }

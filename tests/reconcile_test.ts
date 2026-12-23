@@ -32,6 +32,7 @@ Deno.test("h gives plain data, with nested lists flattened and null left out", (
       on: {},
       overlay: undefined,
       focus: undefined,
+      style: {},
       children: [
         {
           tag: "li",
@@ -40,6 +41,7 @@ Deno.test("h gives plain data, with nested lists flattened and null left out", (
           on: {},
           overlay: undefined,
           focus: undefined,
+          style: {},
           children: ["a"],
         },
         "b",
@@ -357,6 +359,55 @@ Deno.test("leaving a field gives its blur action", () => {
     { type: "typed", text: "left a" },
     { type: "typed", text: "left b" },
   ]);
+});
+
+Deno.test("custom properties are set, changed and removed, and nothing else", () => {
+  const { root, actions, render } = setup();
+  const cover = (style: { "--hue"?: string; "--cover"?: string }) =>
+    h("div", { class: "cover", "aria-hidden": "true", style });
+  render([cover({ "--hue": "212", "--cover": 'url("a.jpg;b")' })]);
+  const [node] = root.all("div");
+  assert.deepEqual([...node!.style.properties], [
+    ["--hue", "212"],
+    ["--cover", 'url("a.jpg;b")'],
+  ]);
+  assert.equal(node!.getAttribute("style"), null);
+  assert.equal(node!.getAttribute("aria-hidden"), "true");
+  render([cover({ "--hue": "40" })]);
+  assert.deepEqual([...node!.style.properties], [["--hue", "40"]]);
+  render([h("img", {
+    src: "c.jpg",
+    alt: "",
+    on: { error: { type: "typed", text: "no cover" } },
+  })]);
+  root.all("img")[0]!.fire("error");
+  assert.deepEqual(actions, [{ type: "typed", text: "no cover" }]);
+});
+
+Deno.test("a style leaves an equal value alone, and removes what is left out", () => {
+  const { root, render } = setup();
+  render([h("svg", { viewBox: "0 0 1 1", style: { "--hue": " 212 " } })]);
+  const [node] = root.all("svg");
+  assert.equal(node!.style.getPropertyValue("--hue"), "212");
+  render([h("svg", { viewBox: "0 0 1 1", style: { "--hue": " 212 " } })]);
+  assert.equal(node!.style.writes, 1);
+  render([h("svg", { viewBox: "0 0 1 1" })]);
+  assert.deepEqual([...node!.style.properties], []);
+});
+
+Deno.test("a style that the browser refuses, or that is no custom property, throws", () => {
+  const { render } = setup();
+  assert.throws(
+    () => render([h("div", { style: { "--x": "a;b" } })]),
+    /refused --x/,
+  );
+  assert.throws(
+    () => render([h("div", { style: { "--x": "red !important" } })]),
+    /refused --x/,
+  );
+  render([h("div", { style: { "--x": '"a\\"b;"' } })]);
+  const style = { color: "red" };
+  assert.throws(() => render([h("div", { style })]), /color is not a custom/);
 });
 
 Deno.test("a data attribute reaches the node", () => {
@@ -705,6 +756,8 @@ export function typedPerTag(): void {
   h("div", { focus: "on-create" });
   // @ts-expect-error a file field has no placeholder
   h("input", { type: "file", name: "f", placeholder: "x" });
+  // @ts-expect-error a style gives custom properties only, for the page's CSS to read
+  h("div", { style: { color: "red" } });
   // @ts-expect-error spellcheck is text, since a missing one means on
   h("input", { name: "t", value: "", spellcheck: false });
   // A description list.

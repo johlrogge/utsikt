@@ -36,6 +36,8 @@ export class FakeElement extends FakeNode implements HostElement {
   readonly children: FakeNode[] = [];
   readonly attributes = new Map<string, string>();
   readonly listeners: Listeners = [];
+  /** Custom properties, as `style.setProperty` leaves them. */
+  readonly style = new FakeStyle();
   /** How often `value` was written by the page, as opposed to `type`. */
   valueWrites = 0;
   #value = "";
@@ -165,6 +167,50 @@ export class FakeElement extends FakeNode implements HostElement {
         : []
     );
   }
+}
+
+/**
+ * The custom properties of an element. As in a browser, a value is trimmed, an empty one
+ * removes the property, and one that can't be parsed (a `;` or a bracket that is not
+ * closed, outside quotes, or `!important`) is ignored.
+ */
+export class FakeStyle {
+  readonly properties = new Map<string, string>();
+  /** How often a value was set, ignored ones too. */
+  writes = 0;
+  getPropertyValue(name: string): string {
+    return this.properties.get(name) ?? "";
+  }
+  setProperty(name: string, value: string): void {
+    this.writes++;
+    const trimmed = value.trim();
+    if (trimmed === "") this.properties.delete(name);
+    else if (parses(trimmed)) this.properties.set(name, trimmed);
+  }
+  removeProperty(name: string): string {
+    const value = this.getPropertyValue(name);
+    this.properties.delete(name);
+    return value;
+  }
+}
+
+function parses(value: string): boolean {
+  const open: string[] = [];
+  if (/!\s*important$/i.test(value)) return false;
+  let quote: string | null = null;
+  let escaped = false;
+  for (const c of value) {
+    if (escaped) escaped = false;
+    else if (c === "\\") escaped = true;
+    else if (quote) {
+      if (c === quote) quote = null;
+    } else if (c === '"' || c === "'") quote = c;
+    else if ("([{".includes(c)) open.push(c);
+    else if (")]}".includes(c)) {
+      if (open.pop() !== "([{"[")]}".indexOf(c)]) return false;
+    } else if (c === ";" && open.length === 0) return false;
+  }
+  return quote === null && open.length === 0;
 }
 
 /** The part of an event that listeners read, with what they did to it. */
