@@ -36,6 +36,7 @@ export interface Element<A extends Tagged> {
   readonly overlay: Overlay<A> | undefined;
   readonly focus: Focus | undefined;
   readonly capture: Capture | undefined;
+  readonly watch: Watch<A> | undefined;
   readonly style: Style;
   readonly children: readonly View<A>[];
 }
@@ -241,6 +242,23 @@ export type Tag = keyof Tags;
  */
 export type Focus = "on-create" | "select-on-create";
 
+/** The size of an element's content box, in CSS pixels. */
+export interface Size {
+  readonly width: number;
+  readonly height: number;
+}
+
+/** What the renderer tells, as actions, of an element's size and whether it is seen. */
+export interface Watch<A extends Tagged> {
+  /** When it is first observed, and whenever its size changes. */
+  readonly resized?: (size: Size) => A | null;
+  /**
+   * When it comes into view, not when it leaves; when first observed if in view. A
+   * new node, as for a new key, or `shown` dropped and put back, is observed anew.
+   */
+  readonly shown?: A;
+}
+
 /** The tags that can take the focus when created. */
 type Focusable = "input" | "textarea" | "button";
 
@@ -273,6 +291,7 @@ export type Attrs<T extends Tag, A extends Tagged> =
     overlay?: T extends Overlaid ? Overlay<A> : never;
     focus?: T extends Focusable ? Focus : never;
     capture?: T extends Capturing ? Capture : never;
+    watch?: Watch<A>;
   };
 
 type Child<A extends Tagged> = View<A> | readonly View<A>[] | null;
@@ -287,7 +306,7 @@ export type H<A extends Tagged> = <T extends Tag>(
 export function viewsOf<A extends Tagged>(): H<A> {
   return (
     tag,
-    { key, on, overlay, focus, capture, style, ...attrs },
+    { key, on, overlay, focus, capture, watch, style, ...attrs },
     ...children
   ) => ({
     tag,
@@ -297,6 +316,7 @@ export function viewsOf<A extends Tagged>(): H<A> {
     overlay: overlay as Overlay<A> | undefined,
     focus: focus as Focus | undefined,
     capture: capture as Capture | undefined,
+    watch,
     style: style ?? {},
     children: children.flat().filter((child) => child !== null),
   });

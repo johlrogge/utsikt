@@ -245,6 +245,29 @@ function update(s: S, a: Action): S {
 
 Only a touch swipes. A mouse gives nothing, so it neither captures nor draws, except a press after a swipe, which ends `swiped` so that its click opens. A second finger is ignored until the first is up. A move carries where the finger is, not how far it went, so a move that comes before the draw loses nothing. Past a third of the row's width, the end removes the row; short of it, the row snaps back. `touch-action: pan-y` leaves a vertical move to the browser, which scrolls and gives `pointercancel`, and that drops the swipe. The browser may still give a click after a swipe, and the state ignores it until the next `pointerdown`; a tap that drifts by 10px or less is no swipe, so its click opens.
 
+## Size and visibility
+
+`watch` tells the page, as actions, how big an element is and when it comes into view, from one ResizeObserver and one IntersectionObserver that the renderer makes on first use. `resized` gets the size of the content box when the element is first observed and on every change, and may give `null`. A list that shows as many columns as fit:
+
+```ts
+h("ul", {
+  class: "tracks",
+  watch: { resized: ({ width }) => ({ type: "fits", columns: Math.floor(width / 160) }) },
+}, rows);
+```
+
+`shown` comes when the element comes into view, and when it is first observed in view, not when it leaves. A line that stays in view gives it again only as a new node, so a load-more line takes the page count as its `key`:
+
+```ts
+h("p", {
+  key: s.pages,
+  class: "more",
+  watch: { shown: { type: "more", page: s.pages + 1 } },
+}, "Loading…");
+```
+
+An element is observed while its view has the field, so one that is removed, or a page drawn empty, leaves nothing observed. A `shown` that the view drops and puts back is observed anew, so it comes again if the element is in view. A `HostDocument` may give its own `observers`, as `tests/dom.ts` does: there `doc.resize(el, size)`, `doc.show(el)` and `doc.deliver()` play the browser's part, and a newly observed element tells its `size` and `inView` at the next of them.
+
 ## Use it in a project
 
 A project has its own copy of utsikt's files, at a tag, and commits it. Run this in the project's git repo. `<utsikt>` is a clone of utsikt that has the tag, and `<dir>` is an existing directory, where `src` and `tests` are made if they are missing:
