@@ -337,6 +337,8 @@ export function typedPerTag(): void {
   h("a", { href: "https://example.org/", rel: "noopener" });
   // @ts-expect-error a link sends no referrer, or referrerpolicy is left out
   h("a", { href: "https://example.org/", referrerpolicy: "origin" });
+  // A description list.
+  h("dl", { class: "kv" }, h("dt", {}, "Node"), h("dd", {}, "mdma-stage2"));
   // A list in divs, with fine print.
   h(
     "div",
