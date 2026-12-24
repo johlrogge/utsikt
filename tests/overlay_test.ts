@@ -504,7 +504,7 @@ export function typedOverlays(): void {
   h("button", { type: "button", overlay: { kind: "modal", close } });
   // @ts-expect-error not one of the actions
   h("div", { overlay: { kind: "modal", close: { type: "other" } } });
-  // @ts-expect-error an overlay is a modal or a menu
+  // @ts-expect-error an overlay is a modal, a menu or a gesture
   h("div", { overlay: { kind: "popup", close: closed("") } });
 }
 
@@ -522,6 +522,10 @@ Deno.test("the document hears from a renderer only while an overlay is open", ()
   render(confirm(true));
   render([]);
   assert.equal(count(), 0);
+  render(rows("a"));
+  assert.equal(count(), 2);
+  render(rows(null));
+  assert.equal(count(), 0);
 });
 
 Deno.test("a dropped renderer leaves nothing on the document", () => {
@@ -532,4 +536,92 @@ Deno.test("a dropped renderer leaves nothing on the document", () => {
     render([]);
   }
   assert.equal(doc.listeners.length + doc.capturing.length, 0);
+});
+
+const gesture = (which: string) => ({
+  overlay: { kind: "gesture", close: closed(which) },
+} as const);
+
+/** A list of rows with a handle each, the one at `dragging` drawn as a gesture. */
+function rows(
+  dragging: string | null,
+  ...more: View<Action>[]
+): View<Action>[] {
+  return [
+    ...["a", "b"].map((which) =>
+      h("div", {
+        key: which,
+        ...dragging === which ? gesture(which) : {},
+      }, button(`Handle ${which}`))
+    ),
+    button("After"),
+    ...more,
+  ];
+}
+
+Deno.test("a gesture gives its close on Esc, and keeps its node", () => {
+  const { doc, root, actions, render } = setup();
+  render(rows(null));
+  const row = root.all("div")[0];
+  render(rows("a"));
+  assert.equal(root.all("div")[0], row);
+  doc.press("Escape");
+  assert.deepEqual(actions, [closed("a")]);
+  render(rows(null));
+  assert.equal(root.all("div")[0], row);
+  doc.press("Escape");
+  assert.deepEqual(actions, [closed("a")]);
+});
+
+Deno.test("a gesture moves no focus when it opens or closes", () => {
+  const { doc, render, find } = setup();
+  render(rows(null));
+  find("After").focus();
+  render(rows("a"));
+  assert.equal(doc.activeElement, find("After"));
+  find("Handle b").focus();
+  render(rows(null));
+  assert.equal(doc.activeElement, find("Handle b"));
+});
+
+Deno.test("a gesture doesn't close on a click outside, nor keep Tab inside", () => {
+  const { doc, actions, render, find } = setup();
+  render(rows("a"));
+  find("After").click();
+  assert.deepEqual(actions, [{ type: "pressed", which: "After" }]);
+  assert.equal(doc.press("Tab").defaultPrevented, false);
+});
+
+Deno.test("with a menu opened above a gesture, Esc closes the menu first", () => {
+  const { doc, actions, render } = setup();
+  render(rows("a"));
+  render(rows("a", menu("m", button("Item"))));
+  doc.press("Escape");
+  assert.deepEqual(actions, [closed("m")]);
+  render(rows("a"));
+  doc.press("Escape");
+  assert.deepEqual(actions.slice(1), [closed("a")]);
+});
+
+Deno.test("an Esc that a field in a gesture turns into an action gives no close", () => {
+  const { doc, root, actions, render } = setup();
+  const cancel = { type: "pressed", which: "cancel" } as const;
+  const page = (dragging: boolean) => [
+    h(
+      "div",
+      {
+        ...dragging ? gesture("a") : {},
+      },
+      h("input", {
+        name: "q",
+        value: "",
+        on: { keydown: onKey<Action>({ Escape: cancel }) },
+      }),
+    ),
+  ];
+  render(page(false));
+  root.all("input")[0]!.focus();
+  render(page(true));
+  doc.press("Escape");
+  assert.deepEqual(actions, [cancel]);
 });

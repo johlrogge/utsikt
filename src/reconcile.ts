@@ -1,7 +1,7 @@
 // Makes a node tree match a view. Nodes are matched by tag and key, or by tag and order
 // when there is no key. A matched node is kept, and moved if needed, never recreated.
 
-import { closed, keyed, type Opened } from "./overlay.js";
+import { closed, keyed, type Opened, type Overlay, traits } from "./overlay.js";
 import {
   type Element,
   type Size,
@@ -162,7 +162,8 @@ export function renderer<A extends Tagged>(
     const open = stack.at(-1);
     const menu = open?.mounted;
     const target = event.target as HostNode | null;
-    if (menu?.overlay?.kind !== "menu" || menu.node.contains(target)) return;
+    if (!menu || !traits(menu.overlay)?.outside) return;
+    if (menu.node.contains(target)) return;
     outside.set(event, open!);
     if (!heardOnTheWay(target)) closeOutside(event);
   };
@@ -239,7 +240,7 @@ export function renderer<A extends Tagged>(
     patchChildren(top, views);
     const { kept, dropped } = closed(
       stack,
-      (e) => root.contains(e.mounted.node),
+      (e) => root.contains(e.mounted.node) && e.mounted.overlay !== undefined,
     );
     stack = kept;
     listen(stack.length > 0);
@@ -293,7 +294,7 @@ export function renderer<A extends Tagged>(
 
   // While a modal is open, the page behind it gives no actions, even with a menu on top.
   function behind(node: HostNode): boolean {
-    const modal = stack.findLast((e) => e.mounted.overlay?.kind === "modal");
+    const modal = stack.findLast((e) => traits(e.mounted.overlay)?.traps);
     return modal !== undefined && !modal.mounted.node.contains(node);
   }
 
@@ -363,11 +364,6 @@ export function renderer<A extends Tagged>(
         select: view.focus === "select-on-create",
       };
     }
-    if (view.overlay) {
-      const open = { mounted, opener: doc.activeElement };
-      stack.push(open);
-      opened.push(open);
-    }
     return mounted;
   }
 
@@ -378,15 +374,24 @@ export function renderer<A extends Tagged>(
       return;
     }
     const element = mounted as MountedElement<A>;
+    // An overlay opens before those inside it, which are above it on the stack.
+    if (view.overlay && !element.overlay) open(element, view.overlay);
+    element.overlay = view.overlay;
     // Children first: an option without a value of its own has its text as value.
     patchChildren(element, view.children);
     patchAttrs(element, view.attrs);
     patchStyle(element, view.style);
     patchEvents(element, view.on);
-    element.overlay = view.overlay;
     element.capture = view.capture;
     element.keys = view.keys;
     watch(element, view.watch);
+  }
+
+  function open(mounted: MountedElement<A>, overlay: Overlay<A>): void {
+    const focuses = traits(overlay)?.focuses;
+    const entry = { mounted, opener: focuses ? doc.activeElement : null };
+    stack.push(entry);
+    if (focuses) opened.push(entry);
   }
 
   function patchAttrs(
@@ -501,10 +506,14 @@ export function renderer<A extends Tagged>(
   }
 }
 
-// An overlay is not the plain element it replaces: opening one creates its node.
+// An overlay is not the plain element it replaces: opening one creates its node, but for
+// a gesture, whose node holds the pointer.
 function identityOf(view: View<Tagged>): string {
   if (typeof view === "string") return "text";
-  const tag = view.overlay ? `${view.tag}!${view.overlay.kind}` : view.tag;
+  const { overlay } = view;
+  const tag = overlay && traits(overlay)?.creates
+    ? `${view.tag}!${overlay.kind}`
+    : view.tag;
   return view.key === undefined ? tag : `${tag} ${view.key}`;
 }
 
