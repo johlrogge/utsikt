@@ -1,5 +1,5 @@
 ---
-status: open
+status: doing
 ---
 
 # Esc cancels a gesture
