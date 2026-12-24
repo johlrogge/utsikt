@@ -171,6 +171,11 @@ export class FakeElement extends FakeNode implements HostElement {
     return { ...this.rect, ...box };
   }
 
+  /** How far it is scrolled, of how much, in a box how high; a test sets the last two. */
+  scrollTop = 0;
+  scrollHeight = 0;
+  clientHeight = 0;
+
   /** The pointer captured here, until it is up or the node leaves the document. */
   get captured(): number | null {
     const at = [...this.doc.pointers].find(([, el]) => el === this);
@@ -377,6 +382,18 @@ export class FakeDocument implements HostDocument {
         isIntersecting: el.inView,
       })),
   };
+
+  /** The callbacks that `frame` queued, for the next `tick`. */
+  readonly frames: (() => void)[] = [];
+
+  frame(callback: () => void): void {
+    this.frames.push(callback);
+  }
+
+  /** What a browser does before a repaint: runs the frames queued until now. */
+  tick(): void {
+    for (const callback of this.frames.splice(0)) callback();
+  }
 
   /** What a browser does after a draw: the observers tell what changed. */
   deliver(): void {

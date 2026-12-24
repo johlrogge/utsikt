@@ -1,5 +1,5 @@
 ---
-status: doing
+status: done
 ---
 
 # Autoscroll while a drag lasts
@@ -17,3 +17,5 @@ For drag to reorder (#39). Decided by the operator (question 804): utsikt owns i
 - Tests in memory, frames driven by hand: scrolls near each edge, not in the middle, stops when the field goes, a page drawn empty leaves no loop or listener.
 
 About 30 lines in `src`.
+
+Done: `autoscroll: { edge, scrolled? }` on any element. Up to 20px a frame, linear in the nearness to the edge, clamped to the scroll range; `scrolled` only when it moved. The pointer's `clientY` comes from a capture-phase document `pointermove`. `HostElement` needs `getBoundingClientRect`, `scrollTop`, `scrollHeight` and `clientHeight`; `HostDocument` has an optional `frame`, and `tests/dom.ts` a `tick()`.

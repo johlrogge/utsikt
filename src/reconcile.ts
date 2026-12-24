@@ -43,6 +43,11 @@ export interface HostElement extends HostNode {
   select?(): void;
   /** Sends the pointer's next events to the element, until it is up. */
   setPointerCapture(pointerId: number): void;
+  /** For `autoscroll`: where the element is, and how far it scrolls. */
+  getBoundingClientRect(): { readonly top: number; readonly bottom: number };
+  scrollTop: number;
+  readonly scrollHeight: number;
+  readonly clientHeight: number;
 }
 
 export interface HostDocument {
@@ -62,6 +67,8 @@ export interface HostDocument {
   createTextNode(data: string): HostText;
   /** Without them, the browser's ResizeObserver and IntersectionObserver. */
   readonly observers?: HostObservers;
+  /** Runs the callback before the next repaint; without it, requestAnimationFrame. */
+  frame?(callback: () => void): void;
 }
 
 /** Makes the observers for `watch`, one of each per renderer, on first use. */
@@ -80,6 +87,9 @@ export interface HostObserver {
   observe(node: HostNode): void;
   unobserve(node: HostNode): void;
 }
+
+const browserFrame = (callback: () => void) =>
+  void requestAnimationFrame(callback);
 
 const browserObservers: HostObservers = {
   resize: (seen) => new ResizeObserver(seen),
@@ -122,6 +132,7 @@ interface MountedElement<A extends Tagged> {
   capture: Element<A>["capture"];
   keys: Element<A>["keys"];
   watch: Element<A>["watch"];
+  autoscroll: Element<A>["autoscroll"];
   style: Style;
   children: readonly Mounted<A>[];
 }
@@ -230,6 +241,57 @@ export function renderer<A extends Tagged>(
     resizing(mounted, view?.resized !== undefined);
     showing(mounted, view?.shown !== undefined);
   }
+  // A removed element is observed and scrolled no more.
+  function forget(mounted: MountedElement<A>): void {
+    watch(mounted, {});
+    autoscroll(mounted, undefined);
+  }
+  // The elements whose view has `autoscroll`. While there is one, the document's
+  // pointermove tells where the pointer is, captured or not, and one frame loop scrolls
+  // each of them near an edge. With none, the loop ends at its next frame, and the
+  // listener and the position go, so a page drawn empty leaves neither.
+  const scrolling = new Set<MountedElement<A>>();
+  const frame = (callback: () => void) =>
+    (doc.frame ?? browserFrame).call(doc, callback);
+  let pointerY: number | null = null;
+  let tracking = false;
+  let requested = false;
+  const onPointermove = (event: Event) => {
+    pointerY = (event as PointerEvent).clientY;
+  };
+  function autoscroll(
+    mounted: MountedElement<A>,
+    view: Element<A>["autoscroll"],
+  ): void {
+    mounted.autoscroll = view;
+    if (view) scrolling.add(mounted);
+    else scrolling.delete(mounted);
+  }
+  function scrolls(): void {
+    const on = scrolling.size > 0;
+    if (on !== tracking) {
+      tracking = on;
+      pointerY = null;
+      const change = on ? "addEventListener" : "removeEventListener";
+      doc[change]("pointermove", onPointermove, { capture: true });
+    }
+    if (on && !requested) {
+      requested = true;
+      frame(scrollFrame);
+    }
+  }
+  // An action may draw away an element that comes later in the frame.
+  function scrollFrame(): void {
+    requested = false;
+    for (const mounted of [...scrolling]) {
+      const { autoscroll } = mounted;
+      if (!scrolling.has(mounted) || !autoscroll || pointerY === null) continue;
+      const by = scrollBy(mounted.node, autoscroll.edge, pointerY);
+      const action = by === 0 ? null : autoscroll.scrolled?.(by) ?? null;
+      if (action) dispatch(action);
+    }
+    scrolls();
+  }
   return (views) => {
     const draw = ++draws;
     trail = [];
@@ -243,6 +305,7 @@ export function renderer<A extends Tagged>(
     );
     stack = kept;
     listen(stack.length > 0);
+    scrolls();
     // One move of the focus per draw, since each move gives the element it leaves a
     // blur, and a blur may draw again: read all first, and then move it once.
     const created = focusing;
@@ -342,6 +405,7 @@ export function renderer<A extends Tagged>(
       capture: undefined,
       keys: undefined,
       watch: undefined,
+      autoscroll: undefined,
       style: {},
       children: [],
     };
@@ -387,6 +451,7 @@ export function renderer<A extends Tagged>(
     element.capture = view.capture;
     element.keys = view.keys;
     watch(element, view.watch);
+    autoscroll(element, view.autoscroll);
   }
 
   function patchAttrs(
@@ -476,7 +541,7 @@ export function renderer<A extends Tagged>(
         lost = [...trail, { parent, before: at - 1, after: at }];
       }
       parent.node.removeChild(child.node);
-      if ("children" in child) elements(child).forEach((m) => watch(m, {}));
+      if ("children" in child) elements(child).forEach(forget);
     }
     place(parent.node, children.map((child) => child.node));
     parent.children = children;
@@ -499,6 +564,25 @@ export function renderer<A extends Tagged>(
       next = node;
     }
   }
+}
+
+/**
+ * Scrolls the element by up to 20px when the pointer is within `edge` of its top or
+ * bottom, growing linearly to 20 at the edge and beyond it, and only as far as it can.
+ * Returns how far it scrolled.
+ */
+function scrollBy(node: HostElement, edge: number, y: number): number {
+  const { top, bottom } = node.getBoundingClientRect();
+  const step = (gap: number) =>
+    gap < edge ? Math.ceil(20 * Math.min(1, (edge - gap) / edge)) : 0;
+  const end = Math.max(0, node.scrollHeight - node.clientHeight);
+  const from = node.scrollTop;
+  const to = Math.min(
+    end,
+    Math.max(0, from + step(bottom - y) - step(y - top)),
+  );
+  if (to !== from) node.scrollTop = to;
+  return to - from;
 }
 
 // An overlay is not the plain element it replaces: opening one creates its node.
