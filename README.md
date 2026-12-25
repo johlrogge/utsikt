@@ -317,7 +317,7 @@ Each frame, with the pointer within `edge` px of the element's top or bottom, it
 
 ## Drag to reorder
 
-A drag is state too, and needs nothing more than the parts above: [the pointer](#swipe-to-remove) for the handle, [`watch`](#size-and-visibility) for the rows' heights, [`autoscroll`](#autoscroll) for the list, and a [`gesture`](#dialogs-and-menus) for Esc. The handle's `pointerdown` captures the pointer and records which row is dragged and from where; the dragged row's handle hears the rest. Each row tells its height, so rows of different heights, such as a title that wraps, work:
+A drag is state too, and needs nothing more than the parts above: [the pointer](#swipe-to-remove) for the handle, [`watch`](#size-and-visibility) for the rows' heights, [`autoscroll`](#autoscroll) for the list, and a [`gesture`](#dialogs-and-menus) for Esc. The handle's `pointerdown` captures the pointer and records which row is dragged and from where; the dragged row's handle hears the moves. Every handle hears the end, since a quick release may come before the drag is drawn, and `update` ignores a pointer that isn't the drag's. Each row tells its height, so rows of different heights, such as a title that wraps, work:
 
 ```ts
 type Action =
@@ -386,26 +386,24 @@ function row(s: S, r: Row, drop: boolean): View<Action> {
           s.drag || button !== 0
             ? null
             : { type: "dragBegan", id: r.id, pointerId, y },
-        // Only the dragged row's handle hears the rest, as the pointer is captured there.
+        // Every handle hears the end, which may come before the drag is drawn.
+        pointerup: ({ pointerId, clientY: y }) => ({
+          type: "dragEnded",
+          pointerId,
+          y,
+        }),
+        pointercancel: ({ pointerId }) => ({ type: "dragDropped", pointerId }),
+        lostpointercapture: ({ pointerId }) => ({
+          type: "dragDropped",
+          pointerId,
+        }),
+        // Only the dragged row's handle hears the moves, as it captured the pointer.
         ...dragged
           ? {
             pointermove: ({ pointerId, clientY: y }) => ({
               type: "dragMoved",
               pointerId,
               y,
-            }),
-            pointerup: ({ pointerId, clientY: y }) => ({
-              type: "dragEnded",
-              pointerId,
-              y,
-            }),
-            pointercancel: ({ pointerId }) => ({
-              type: "dragDropped",
-              pointerId,
-            }),
-            lostpointercapture: ({ pointerId }) => ({
-              type: "dragDropped",
-              pointerId,
             }),
           }
           : {},
