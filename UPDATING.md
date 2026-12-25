@@ -55,6 +55,15 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.19.0
+
+- **Changed:** focus driven by state (#46). `focus: { when: token }` on `input`, `textarea`, `button`, `div` and `li`: a draw that keeps the element and finds its token changed gives it the focus, with `preventScroll`, and scrolls it into view with `block: "nearest"`. A new element doesn't ask. The last element that asks, in document order, wins, never one behind an open modal; one that can't take the focus is skipped. See "Focus from the state" in `README.md`, with a list-keys recipe.
+- **Breaks:**
+  - A project's own `HostElement` needs `scrollIntoView(options)`, and its `focus` takes options.
+  - `"on-create"` and `"select-on-create"` focus with `preventScroll`, then scroll to the nearest edge, and a field created behind an open modal no longer takes the focus.
+  - `tests/dom.ts`: elements record `focusCalls` and `scrolls`.
+- **In your code:** list keys that call `element.focus()` and `scrollIntoView` themselves can give a step action and put `focus: { when }` on the current row.
+
 ### v0.18.1
 
 - **Changed:**
