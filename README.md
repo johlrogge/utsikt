@@ -189,51 +189,85 @@ A file field has no `value`, since browsers throw on writing one. To clear its c
 
 ## Swipe to remove
 
-`div`, `li`, `span` and `button` give `pointerdown`, `pointermove`, `pointerup`, `pointercancel` and `lostpointercapture`. A handler reads the event's `clientX`, `clientY`, `pointerType` and `pointerId`, and its own `currentTarget`'s `getBoundingClientRect()`, never another node. With `capture: "pointer"`, a `pointerdown` whose handler gives an action captures the pointer on the element, before the action, so its moves come there even outside it, and even if the action takes the element away. One that gives `null` leaves the pointer as the browser has it: a touch stays captured by the element it began on, such as a span inside the row, and a mouse by none.
+`div`, `li`, `span` and `button` give `pointerdown`, `pointermove`, `pointerup`, `pointercancel` and `lostpointercapture`. A handler reads the event's `clientX`, `clientY`, `pointerType` and `pointerId`, and its own `currentTarget`'s `getBoundingClientRect()`, never another node. With `capture: "pointer"`, the first `pointerdown` or `pointermove` whose handler gives an action captures the pointer on the element, before the action, so its moves come there even outside it, and even if the action takes the element away. A pointer the element holds already is left as it is, and so is one that presses nothing, such as a hovering mouse. An element that loses the pointer to another gets `lostpointercapture`, which bubbles. One that gives `null` leaves the pointer as the browser has it: a touch stays captured by the element it began on, such as a button inside the row, and a mouse by none.
 
-A gesture is state. The swipe holds `{ id, pointerId, startX, dx }`, and `swiped` is true from a swipe's end to the next `pointerdown`:
+A gesture is state. The swipe holds `{ id, pointerId, startX, dx }`, where `id` is `null` until a row takes the swipe, and `swiped` is true from a swipe's end to the next `pointerdown`. The list hears the press and the end, and captures nothing; a row takes the swipe, and the finger, once it moves 10px to the left. So a swipe starts anywhere in the row, on its button too, and a tap stays the button's click:
 
 ```ts
-h("li", {
-  key: t.id,
-  class: "track",
-  capture: "pointer",
-  style: { "--swipe-dx": `${s.swipe?.id === t.id ? s.swipe.dx : 0}px` },
-  on: {
-    pointerdown: ({ pointerType, pointerId, clientX }) =>
-      pointerType === "touch"
-        ? { type: "swipeBegan", id: t.id, pointerId, x: clientX }
-        : s.swiped ? { type: "pressed" } : null,
-    pointermove: ({ pointerType, pointerId, clientX }) =>
-      pointerType === "touch" ? { type: "swipeMoved", pointerId, x: clientX } : null,
-    pointerup: (e) =>
-      e.pointerType === "touch"
-        ? { type: "swipeEnded", pointerId: e.pointerId, width: e.currentTarget.getBoundingClientRect().width }
-        : null,
-    pointercancel: ({ pointerId }) => ({ type: "swipeDropped", pointerId }),
-    click: { type: "opened", id: t.id },
-  },
-}, t.title);
+const list = (s: S): View<Action> =>
+  h("ul", {
+    class: "tracks",
+    on: {
+      // The list hears the press and the end: it captures nothing.
+      pointerdown: ({ pointerType, pointerId, clientX }) =>
+        pointerType === "touch"
+          ? { type: "touched", pointerId, x: clientX }
+          : s.swiped
+          ? { type: "pressed" }
+          : null,
+      pointerup: (e) =>
+        e.pointerType === "touch"
+          ? {
+            type: "swipeEnded",
+            pointerId: e.pointerId,
+            width: e.currentTarget.getBoundingClientRect().width,
+          }
+          : null,
+      pointercancel: ({ pointerId }) => ({ type: "swipeDropped", pointerId }),
+    },
+  }, s.tracks.map((t) => track(s, t)));
+
+const track = (s: S, t: Track): View<Action> =>
+  h(
+    "li",
+    {
+      key: t.id,
+      class: "track",
+      capture: "pointer",
+      style: { "--swipe-dx": `${s.swipe?.id === t.id ? s.swipe.dx : 0}px` },
+      on: {
+        // Past 10px to the left, the row takes the swipe, and captures the finger.
+        pointermove: ({ pointerId, clientX: x }) =>
+          s.swipe?.pointerId === pointerId &&
+            (s.swipe.id === t.id || s.swipe.startX - x > 10)
+            ? { type: "swipeMoved", id: t.id, pointerId, x }
+            : null,
+      },
+    },
+    h(
+      "button",
+      { type: "button", on: { click: { type: "opened", id: t.id } } },
+      t.title,
+    ),
+  );
 ```
 
 ```ts
 function update(s: S, a: Action): S {
   if (a.type === "opened") return s.swiped ? s : { ...s, open: a.id };
   if (a.type === "pressed") return { ...s, swiped: false };
-  if (a.type === "swipeBegan") {
-    const swipe = { id: a.id, pointerId: a.pointerId, startX: a.x, dx: 0 };
+  // A row that goes takes its swipe: the browser tells the document, not the row, that
+  // the capture went with it.
+  if (a.type === "removed") {
+    const tracks = s.tracks.filter((t) => t.id !== a.id);
+    return { ...s, tracks, swipe: s.swipe?.id === a.id ? null : s.swipe };
+  }
+  if (a.type === "touched") {
+    const swipe = { id: null, pointerId: a.pointerId, startX: a.x, dx: 0 };
     return s.swipe ? s : { ...s, swiped: false, swipe };
   }
   // Only the finger that began the swipe moves it.
   const { swipe } = s;
   if (swipe?.pointerId !== a.pointerId) return s;
   switch (a.type) {
-    case "swipeMoved":
-      return { ...s, swipe: { ...swipe, dx: Math.min(0, a.x - swipe.startX) } };
+    case "swipeMoved": {
+      const dx = Math.min(0, a.x - swipe.startX);
+      return { ...s, swipe: { ...swipe, id: a.id, dx } };
+    }
     case "swipeEnded": {
       const gone = -swipe.dx > a.width / 3;
       const tracks = s.tracks.filter((t) => !gone || t.id !== swipe.id);
-      return { ...s, tracks, swipe: null, swiped: -swipe.dx > 10 };
+      return { ...s, tracks, swipe: null, swiped: swipe.id !== null };
     }
     case "swipeDropped":
       return { ...s, swipe: null };
@@ -245,7 +279,7 @@ function update(s: S, a: Action): S {
 .track { touch-action: pan-y; translate: var(--swipe-dx) 0; }
 ```
 
-Only a touch swipes. A mouse gives nothing, so it neither captures nor draws, except a press after a swipe, which ends `swiped` so that its click opens. A second finger is ignored until the first is up. A move carries where the finger is, not how far it went, so a move that comes before the draw loses nothing. Past a third of the row's width, the end removes the row; short of it, the row snaps back. `touch-action: pan-y` leaves a vertical move to the browser, which scrolls and gives `pointercancel`, and that drops the swipe. The browser may still give a click after a swipe, and the state ignores it until the next `pointerdown`; a tap that drifts by 10px or less is no swipe, so its click opens.
+Only a touch swipes. A mouse gives nothing, so it neither captures nor draws, except a press after a swipe, which ends `swiped` so that its click opens. A second finger is ignored until the first is up. A move carries where the finger is, not how far it went, so a move that comes before the draw loses nothing, and one that comes before the draw of the press gives `null` and captures nothing, until the next one. Past a third of the list's width, the end removes the row; short of it, the row snaps back. When the row takes the finger, the button's `lostpointercapture` bubbles to the row and the list, which don't listen for it, so the swipe goes on. A row removed during its swipe, by a `removed` from elsewhere, takes the swipe with it, or no later touch could start one. `touch-action: pan-y` leaves a vertical move to the browser, which scrolls and gives `pointercancel`, and that drops the swipe. The browser may still give a click after a swipe, and the state ignores it until the next `pointerdown`; a tap that drifts by 10px or less captures nothing, so its click opens.
 
 ## Keys a row owns
 
@@ -289,7 +323,7 @@ Each frame, with the pointer within `edge` px of the element's top or bottom, it
 
 ## Drag to reorder
 
-A drag is state too, and needs nothing more than the parts above: [the pointer](#swipe-to-remove) for the handle, [`watch`](#size-and-visibility) for the rows' heights, [`autoscroll`](#autoscroll) for the list, and a [`gesture`](#dialogs-and-menus) for Esc. The handle's `pointerdown` captures the pointer and records which row is dragged and from where; the dragged row's handle hears the rest. Each row tells its height, so rows of different heights, such as a title that wraps, work:
+A drag is state too, and needs nothing more than the parts above: [the pointer](#swipe-to-remove) for the handle, [`watch`](#size-and-visibility) for the rows' heights, [`autoscroll`](#autoscroll) for the list, and a [`gesture`](#dialogs-and-menus) for Esc. The handle's `pointerdown` captures the pointer and records which row is dragged and from where; the dragged row's handle hears the moves. Every handle hears the end, since a quick release may come before the drag is drawn, and `update` ignores a pointer that isn't the drag's. Each row tells its height, so rows of different heights, such as a title that wraps, work:
 
 ```ts
 type Action =
@@ -358,26 +392,24 @@ function row(s: S, r: Row, drop: boolean): View<Action> {
           s.drag || button !== 0
             ? null
             : { type: "dragBegan", id: r.id, pointerId, y },
-        // Only the dragged row's handle hears the rest, as the pointer is captured there.
+        // Every handle hears the end, which may come before the drag is drawn.
+        pointerup: ({ pointerId, clientY: y }) => ({
+          type: "dragEnded",
+          pointerId,
+          y,
+        }),
+        pointercancel: ({ pointerId }) => ({ type: "dragDropped", pointerId }),
+        lostpointercapture: ({ pointerId }) => ({
+          type: "dragDropped",
+          pointerId,
+        }),
+        // Only the dragged row's handle hears the moves, as it captured the pointer.
         ...dragged
           ? {
             pointermove: ({ pointerId, clientY: y }) => ({
               type: "dragMoved",
               pointerId,
               y,
-            }),
-            pointerup: ({ pointerId, clientY: y }) => ({
-              type: "dragEnded",
-              pointerId,
-              y,
-            }),
-            pointercancel: ({ pointerId }) => ({
-              type: "dragDropped",
-              pointerId,
-            }),
-            lostpointercapture: ({ pointerId }) => ({
-              type: "dragDropped",
-              pointerId,
             }),
           }
           : {},

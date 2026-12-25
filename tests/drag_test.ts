@@ -72,26 +72,24 @@ function row(s: S, r: Row, drop: boolean): View<Action> {
           s.drag || button !== 0
             ? null
             : { type: "dragBegan", id: r.id, pointerId, y },
-        // Only the dragged row's handle hears the rest, as the pointer is captured there.
+        // Every handle hears the end, which may come before the drag is drawn.
+        pointerup: ({ pointerId, clientY: y }) => ({
+          type: "dragEnded",
+          pointerId,
+          y,
+        }),
+        pointercancel: ({ pointerId }) => ({ type: "dragDropped", pointerId }),
+        lostpointercapture: ({ pointerId }) => ({
+          type: "dragDropped",
+          pointerId,
+        }),
+        // Only the dragged row's handle hears the moves, as it captured the pointer.
         ...dragged
           ? {
             pointermove: ({ pointerId, clientY: y }) => ({
               type: "dragMoved",
               pointerId,
               y,
-            }),
-            pointerup: ({ pointerId, clientY: y }) => ({
-              type: "dragEnded",
-              pointerId,
-              y,
-            }),
-            pointercancel: ({ pointerId }) => ({
-              type: "dragDropped",
-              pointerId,
-            }),
-            lostpointercapture: ({ pointerId }) => ({
-              type: "dragDropped",
-              pointerId,
             }),
           }
           : {},
@@ -350,6 +348,17 @@ Deno.test("drawn after the event, the lost capture that follows an up is ignored
   flush();
   assert.equal(order(), "bcad");
   assert.equal(state().drag, null);
+});
+
+Deno.test("a press released before the drag is drawn ends the drag", () => {
+  const { handle, order, state, flush } = dragging(uneven, true);
+  const a = handle("a");
+  a.pointer("pointerdown", { clientY: 120 });
+  a.pointer("pointerup", { clientY: 120 });
+  flush();
+  assert.equal(state().drag, null);
+  assert.equal(order(), "abcd");
+  assert.equal(handle("a").captured, null);
 });
 
 Deno.test("a row removed during its drag ends the drag, with no reorder", () => {
