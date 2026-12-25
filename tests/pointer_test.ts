@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { renderer } from "../src/reconcile.ts";
-import { type View, viewsOf } from "../src/view.ts";
-import { FakeDocument, type FakeElement, type PointerType } from "./dom.ts";
+import { viewsOf } from "../src/view.ts";
+import { FakeDocument } from "./dom.ts";
 
 type Action =
   | { type: "pressed" }
@@ -106,6 +106,81 @@ Deno.test("a pointerdown captures only on capture: pointer, and with an action",
   );
 });
 
+// A row that acts on a move only past 10px to the left, with a button in it.
+function slopRow() {
+  const { root, actions, render } = setup();
+  render([h(
+    "li",
+    {
+      capture: "pointer",
+      on: {
+        pointerdown: () => null,
+        pointermove: ({ pointerId, clientX: x }) =>
+          x < -10 ? { type: "swipeMoved", pointerId, x } : null,
+      },
+    },
+    h("button", { type: "button", on: { click: { type: "opened", id: "b" } } }),
+  )]);
+  const [row] = root.all("li");
+  const [button] = root.all("button");
+  // Counts the row's captures, as the browser would take them.
+  const captures: number[] = [];
+  const capture = row!.setPointerCapture.bind(row);
+  row!.setPointerCapture = (id) => (captures.push(id), capture(id));
+  return { row: row!, button: button!, actions, captures };
+}
+
+Deno.test("a tap on a button in a row that captures on the move clicks it", () => {
+  for (const pointerType of ["mouse", "touch"]) {
+    const { row, button, actions, captures } = slopRow();
+    button.pointer("pointerdown", { pointerType });
+    button.pointer("pointermove", { clientX: -4, pointerType });
+    assert.equal(row.captured, null, pointerType);
+    assert.equal(
+      button.captured,
+      pointerType === "touch" ? 1 : null,
+      "a touch stays where it began",
+    );
+    button.pointer("pointerup", { clientX: -4, pointerType });
+    button.click();
+    assert.deepEqual(actions, [{ type: "opened", id: "b" }], pointerType);
+    assert.deepEqual(captures, [], pointerType);
+  }
+});
+
+Deno.test("a move that acts captures on the row, once", () => {
+  for (const pointerType of ["mouse", "touch"]) {
+    const { row, button, actions, captures } = slopRow();
+    button.pointer("pointerdown", { pointerType });
+    for (const clientX of [-4, -20, -30]) {
+      button.pointer("pointermove", { clientX, pointerType });
+    }
+    assert.equal(row.captured, 1, pointerType);
+    assert.equal(button.captured, null, "taken from the button");
+    assert.deepEqual(captures, [1], "not captured again");
+    assert.deepEqual(actions.map((a) => a.type), ["swipeMoved", "swipeMoved"]);
+    button.pointer("pointerup", { clientX: -30, pointerType });
+    assert.equal(row.captured, null);
+  }
+});
+
+Deno.test("a pointer captured on its pointerdown isn't captured on its moves", () => {
+  const { root, render } = setup();
+  render([h("li", {
+    capture: "pointer",
+    on: { pointerdown: began("li"), pointermove: began("moved") },
+  })]);
+  const [li] = root.all("li");
+  const captures: number[] = [];
+  const capture = li!.setPointerCapture.bind(li);
+  li!.setPointerCapture = (id) => (captures.push(id), capture(id));
+  li!.pointer("pointerdown", { pointerId: 4 });
+  li!.pointer("pointermove", { pointerId: 4 });
+  li!.pointer("pointermove", { pointerId: 4 });
+  assert.equal(li!.captured, 4);
+  assert.deepEqual(captures, [4]);
+});
+
 Deno.test("as in a browser, a touch is captured by the element it begins on", () => {
   const { root, actions, render } = setup();
   render([
@@ -183,170 +258,4 @@ Deno.test("an element behind a modal neither acts nor captures", () => {
   li!.pointer("pointerdown");
   assert.equal(li!.captured, null);
   assert.deepEqual(actions, []);
-});
-
-// The swipe of README.md, with its state and update.
-type Track = { id: string; title: string };
-interface S {
-  tracks: Track[];
-  swipe: { id: string; pointerId: number; startX: number; dx: number } | null;
-  swiped: boolean;
-  open: string | null;
-}
-
-const track = (s: S, t: Track): View<Action> =>
-  h("li", {
-    key: t.id,
-    class: "track",
-    capture: "pointer",
-    style: { "--swipe-dx": `${s.swipe?.id === t.id ? s.swipe.dx : 0}px` },
-    on: {
-      pointerdown: ({ pointerType, pointerId, clientX }) =>
-        pointerType === "touch"
-          ? { type: "swipeBegan", id: t.id, pointerId, x: clientX }
-          : s.swiped
-          ? { type: "pressed" }
-          : null,
-      // A mouse gives nothing, so its moves draw nothing.
-      pointermove: ({ pointerType, pointerId, clientX }) =>
-        pointerType === "touch"
-          ? { type: "swipeMoved", pointerId, x: clientX }
-          : null,
-      pointerup: (e) =>
-        e.pointerType === "touch"
-          ? {
-            type: "swipeEnded",
-            pointerId: e.pointerId,
-            width: e.currentTarget.getBoundingClientRect().width,
-          }
-          : null,
-      pointercancel: ({ pointerId }) => ({ type: "swipeDropped", pointerId }),
-      click: { type: "opened", id: t.id },
-    },
-  }, t.title);
-
-function update(s: S, a: Action): S {
-  if (a.type === "opened") return s.swiped ? s : { ...s, open: a.id };
-  if (a.type === "pressed") return { ...s, swiped: false };
-  if (a.type === "swipeBegan") {
-    const { id, pointerId, x } = a;
-    const swipe = { id, pointerId, startX: x, dx: 0 };
-    return s.swipe ? s : { ...s, swiped: false, swipe };
-  }
-  // Only the finger that began the swipe moves it.
-  const { swipe } = s;
-  if (swipe?.pointerId !== a.pointerId) return s;
-  switch (a.type) {
-    case "swipeMoved":
-      return { ...s, swipe: { ...swipe, dx: Math.min(0, a.x - swipe.startX) } };
-    case "swipeEnded": {
-      const gone = -swipe.dx > a.width / 3;
-      const tracks = s.tracks.filter((t) => !gone || t.id !== swipe.id);
-      return { ...s, tracks, swipe: null, swiped: -swipe.dx > 10 };
-    }
-    case "swipeDropped":
-      return { ...s, swipe: null };
-  }
-}
-
-function swiping() {
-  const doc = new FakeDocument();
-  const root = doc.createElement("ul");
-  let state: S = {
-    tracks: [{ id: "a", title: "A" }, { id: "b", title: "B" }],
-    swipe: null,
-    swiped: false,
-    open: null,
-  };
-  const draw = renderer<Action>(root, doc, (action) => {
-    state = update(state, action);
-    draw(state.tracks.map((t) => track(state, t)));
-  });
-  draw(state.tracks.map((t) => track(state, t)));
-  const row = (id: string) =>
-    root.all("li").find((li) => li.text === id.toUpperCase())!;
-  for (const li of root.all("li")) {
-    li.rect = { x: 0, y: 0, width: 300, height: 40 };
-  }
-  const touch = (
-    li: FakeElement,
-    type: PointerType,
-    clientX: number,
-    pointerId = 1,
-  ) => li.pointer(type, { clientX, pointerId, pointerType: "touch" });
-  return { root, row, touch, state: () => state };
-}
-
-Deno.test("a swipe follows the finger, removes the row past a third, or snaps back", () => {
-  const { root, row, touch, state } = swiping();
-  const a = row("a");
-  touch(a, "pointerdown", 250);
-  touch(row("b"), "pointermove", 200);
-  assert.equal(a.style.getPropertyValue("--swipe-dx"), "-50px");
-  touch(a, "pointerup", 200);
-  assert.equal(
-    a.style.getPropertyValue("--swipe-dx"),
-    "0px",
-    "short: it snaps back",
-  );
-  touch(a, "pointerdown", 250);
-  touch(a, "pointermove", 120);
-  touch(a, "pointerup", 120);
-  assert.deepEqual(root.all("li").map((li) => li.text), ["B"]);
-  assert.equal(state().swipe, null);
-});
-
-Deno.test("a cancelled swipe is dropped, and the click after a swipe is ignored", () => {
-  const { row, touch, state } = swiping();
-  const a = row("a");
-  touch(a, "pointerdown", 250);
-  touch(a, "pointermove", 230);
-  touch(a, "pointercancel", 230);
-  assert.equal(a.style.getPropertyValue("--swipe-dx"), "0px");
-  touch(a, "pointerdown", 250);
-  touch(a, "pointermove", 220);
-  touch(a, "pointerup", 220);
-  a.click();
-  assert.equal(state().open, null, "the click after a swipe");
-  touch(a, "pointerdown", 250);
-  touch(a, "pointermove", 244);
-  touch(a, "pointerup", 244);
-  a.click();
-  assert.equal(state().open, "a", "a tap that drifts a few pixels opens");
-});
-
-Deno.test("a mouse doesn't swipe, and its click after a swipe opens", () => {
-  const { row, touch, state } = swiping();
-  const a = row("a");
-  a.pointer("pointerdown", { clientX: 250 });
-  a.pointer("pointermove", { clientX: 100 });
-  assert.equal(a.captured, null);
-  a.pointer("pointerup", { clientX: 100 });
-  assert.equal(state().tracks.length, 2);
-  touch(a, "pointerdown", 250);
-  touch(a, "pointermove", 200);
-  touch(a, "pointerup", 200);
-  a.pointer("pointerdown", { pointerId: 2 });
-  a.pointer("pointerup", { pointerId: 2 });
-  a.click();
-  assert.equal(state().open, "a");
-});
-
-Deno.test("a second finger neither starts, moves nor ends the swipe", () => {
-  const { row, touch, state } = swiping();
-  const [a, b] = [row("a"), row("b")];
-  touch(a, "pointerdown", 250);
-  touch(b, "pointerdown", 250, 2);
-  touch(b, "pointermove", 100, 2);
-  touch(b, "pointerup", 100, 2);
-  assert.deepEqual(state().swipe, {
-    id: "a",
-    pointerId: 1,
-    startX: 250,
-    dx: 0,
-  });
-  touch(a, "pointermove", 240);
-  touch(a, "pointerup", 240);
-  assert.equal(state().tracks.length, 2);
-  assert.equal(state().swipe, null);
 });

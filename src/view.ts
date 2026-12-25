@@ -275,8 +275,9 @@ export interface Autoscroll<A extends Tagged> {
 type Focusable = "input" | "textarea" | "button";
 
 /**
- * A `pointerdown` that gives an action captures the pointer on the element, so that
- * its moves come to it even outside it, until the pointer is up.
+ * The first `pointerdown` or `pointermove` that gives an action captures the pointer
+ * on the element, so that its moves come to it even outside it, until the pointer is
+ * up. One that gives `null` leaves the pointer where it is.
  */
 export type Capture = "pointer";
 

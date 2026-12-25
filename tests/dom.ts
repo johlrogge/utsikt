@@ -192,6 +192,10 @@ export class FakeElement extends FakeNode implements HostElement {
     return at?.[0] ?? null;
   }
 
+  hasPointerCapture(pointerId: number): boolean {
+    return this.doc.pointers.get(pointerId) === this;
+  }
+
   setPointerCapture(pointerId: number): void {
     if (!this.connected) {
       throw new Error("InvalidStateError: not in the document");
