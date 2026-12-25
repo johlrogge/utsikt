@@ -55,6 +55,12 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.21.0
+
+- **Changed:** long lists drawn in part (#40). `windowed(rows, window, row, gap)`, in the new `src/windowed.ts`, draws the rows near the viewport and the rows the page keeps, and one `gap` between runs, an `li` with `aria-hidden` keyed by the row after it. `rows` is anything with `length` and `slice`, which a readonly array is. `ul` gives `scroll`; `li` takes `aria-setsize` and `aria-posinset`. See "Long lists" in `README.md`. Row heights are fixed, one per list.
+- **Breaks:** nothing. A project copies the new `src/windowed.ts` with `just install`.
+- **In your code:** a list of thousands of rows keeps its `top` (from `scroll`) and `height` (from `watch.resized`) in the state, and keeps every row a key moves the focus to: a row must be drawn in the draw before the one that gives it the focus.
+
 ### v0.20.0
 
 - **Changed:** `memo(tag, key, template, data)` (#33). It is matched among its siblings by tag and key, as a plain element with that key; when `template` and `data` are the same references as at the last draw, the draw skips its whole subtree, and otherwise it draws `template(data)` as usual. See "Big lists: keep rows stable" in `README.md`: keep row objects stable between draws, and hoist the template. `just bench` times a redraw of 60, 1,000 and 10,000 rows, plain and with `memo`.
