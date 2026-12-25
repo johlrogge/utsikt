@@ -78,6 +78,16 @@ export class FakeElement extends FakeNode implements HostElement {
     this.valueWrites++;
   }
 
+  /** As in a browser, the property reflects the `inert` attribute. */
+  get inert(): boolean {
+    return this.attributes.has("inert");
+  }
+
+  set inert(on: boolean) {
+    if (on) this.attributes.set("inert", "");
+    else this.attributes.delete("inert");
+  }
+
   get name(): string {
     return this.getAttribute("name") ?? "";
   }
@@ -101,6 +111,7 @@ export class FakeElement extends FakeNode implements HostElement {
   setAttribute(name: string, value: string): void {
     this.doc.touches++;
     this.attributes.set(name, value);
+    if (name === "id") this.doc.ids.set(value, this);
   }
 
   removeAttribute(name: string): void {
@@ -569,5 +580,13 @@ export class FakeDocument implements HostDocument {
 
   createTextNode(data: string): FakeText {
     return new FakeText(data);
+  }
+
+  /** The last element given each id; it counts while it is in the document with it. */
+  readonly ids = new Map<string, FakeElement>();
+
+  getElementById(id: string): FakeElement | null {
+    const el = this.ids.get(id);
+    return el?.connected && el.attributes.get("id") === id ? el : null;
   }
 }
