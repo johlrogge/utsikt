@@ -171,10 +171,20 @@ export class FakeElement extends FakeNode implements HostElement {
     return { ...this.rect, ...box };
   }
 
-  /** How far it is scrolled, of how much, in a box how high; a test sets the last two. */
-  scrollTop = 0;
+  /** How high its content is, and its box; a test sets them. */
   scrollHeight = 0;
   clientHeight = 0;
+  #scrollTop = 0;
+
+  /** As in a browser, kept between 0 and as far as the content goes. */
+  get scrollTop(): number {
+    return this.#scrollTop;
+  }
+
+  set scrollTop(top: number) {
+    const end = Math.max(0, this.scrollHeight - this.clientHeight);
+    this.#scrollTop = Math.min(end, Math.max(0, top));
+  }
 
   /** The pointer captured here, until it is up or the node leaves the document. */
   get captured(): number | null {

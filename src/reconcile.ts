@@ -3,6 +3,7 @@
 
 import { closed, keyed, type Opened } from "./overlay.js";
 import {
+  type Autoscroll,
   type Element,
   type Size,
   type Style,
@@ -43,11 +44,9 @@ export interface HostElement extends HostNode {
   select?(): void;
   /** Sends the pointer's next events to the element, until it is up. */
   setPointerCapture(pointerId: number): void;
-  /** For `autoscroll`: where the element is, and how far it scrolls. */
+  /** For `autoscroll`: where the element is, and how far it is scrolled. */
   getBoundingClientRect(): { readonly top: number; readonly bottom: number };
   scrollTop: number;
-  readonly scrollHeight: number;
-  readonly clientHeight: number;
 }
 
 export interface HostDocument {
@@ -87,9 +86,6 @@ export interface HostObserver {
   observe(node: HostNode): void;
   unobserve(node: HostNode): void;
 }
-
-const browserFrame = (callback: () => void) =>
-  void requestAnimationFrame(callback);
 
 const browserObservers: HostObservers = {
   resize: (seen) => new ResizeObserver(seen),
@@ -132,7 +128,6 @@ interface MountedElement<A extends Tagged> {
   capture: Element<A>["capture"];
   keys: Element<A>["keys"];
   watch: Element<A>["watch"];
-  autoscroll: Element<A>["autoscroll"];
   style: Style;
   children: readonly Mounted<A>[];
 }
@@ -194,14 +189,10 @@ export function renderer<A extends Tagged>(
   }
   // The document hears from this renderer only while an overlay is open, so a page
   // that is dropped, or drawn empty first, leaves nothing behind.
-  let listening = false;
-  function listen(on: boolean): void {
-    if (on === listening) return;
-    listening = on;
-    const change = on ? "addEventListener" : "removeEventListener";
-    doc[change]("keydown", onKeydown);
-    doc[change]("click", onClickBegins, { capture: true });
-  }
+  const listen = toggled(doc, [
+    ["keydown", onKeydown],
+    ["click", onClickBegins, { capture: true }],
+  ]);
   // The elements whose view has `resized` or `shown`, each observed until it is
   // removed or the field goes away, so a page drawn empty leaves nothing observed.
   const observers = doc.observers ?? browserObservers;
@@ -246,48 +237,39 @@ export function renderer<A extends Tagged>(
     watch(mounted, {});
     autoscroll(mounted, undefined);
   }
-  // The elements whose view has `autoscroll`. While there is one, the document's
-  // pointermove tells where the pointer is, captured or not, and one frame loop scrolls
-  // each of them near an edge. With none, the loop ends at its next frame, and the
-  // listener and the position go, so a page drawn empty leaves neither.
-  const scrolling = new Set<MountedElement<A>>();
-  const frame = (callback: () => void) =>
-    (doc.frame ?? browserFrame).call(doc, callback);
+  // While an element has `autoscroll`, the pointer's last position, captured or not,
+  // and one frame loop; with none, the loop ends at its next frame.
+  const scrolling = new Map<MountedElement<A>, Autoscroll<A>>();
+  const frame = doc.frame?.bind(doc) ??
+    ((callback: () => void) => void requestAnimationFrame(callback));
   let pointerY: number | null = null;
-  let tracking = false;
   let requested = false;
-  const onPointermove = (event: Event) => {
-    pointerY = (event as PointerEvent).clientY;
-  };
-  function autoscroll(
-    mounted: MountedElement<A>,
-    view: Element<A>["autoscroll"],
-  ): void {
-    mounted.autoscroll = view;
-    if (view) scrolling.add(mounted);
+  const onPointermove = (e: Event) =>
+    void (pointerY = (e as PointerEvent).clientY);
+  const track = toggled(doc, [["pointermove", onPointermove, {
+    capture: true,
+  }]]);
+  function autoscroll(mounted: MountedElement<A>, view?: Autoscroll<A>): void {
+    if (view) scrolling.set(mounted, view);
     else scrolling.delete(mounted);
   }
   function scrolls(): void {
     const on = scrolling.size > 0;
-    if (on !== tracking) {
-      tracking = on;
-      pointerY = null;
-      const change = on ? "addEventListener" : "removeEventListener";
-      doc[change]("pointermove", onPointermove, { capture: true });
-    }
+    if (!on) pointerY = null;
+    track(on);
     if (on && !requested) {
       requested = true;
       frame(scrollFrame);
     }
   }
-  // An action may draw away an element that comes later in the frame.
+  // An action may draw away, or change, an element that comes later in the frame.
   function scrollFrame(): void {
     requested = false;
-    for (const mounted of [...scrolling]) {
-      const { autoscroll } = mounted;
-      if (!scrolling.has(mounted) || !autoscroll || pointerY === null) continue;
-      const by = scrollBy(mounted.node, autoscroll.edge, pointerY);
-      const action = by === 0 ? null : autoscroll.scrolled?.(by) ?? null;
+    for (const mounted of [...scrolling.keys()]) {
+      const view = scrolling.get(mounted);
+      if (!view || pointerY === null) continue;
+      const by = scrollBy(mounted.node, view.edge, pointerY);
+      const action = by === 0 ? null : view.scrolled(by);
       if (action) dispatch(action);
     }
     scrolls();
@@ -405,7 +387,6 @@ export function renderer<A extends Tagged>(
       capture: undefined,
       keys: undefined,
       watch: undefined,
-      autoscroll: undefined,
       style: {},
       children: [],
     };
@@ -567,22 +548,36 @@ export function renderer<A extends Tagged>(
 }
 
 /**
- * Scrolls the element by up to 20px when the pointer is within `edge` of its top or
- * bottom, growing linearly to 20 at the edge and beyond it, and only as far as it can.
- * Returns how far it scrolled.
+ * Scrolls by up to 20px, linearly more the nearer the pointer is to the top or bottom
+ * edge, as far as the browser lets it, and returns how far.
  */
 function scrollBy(node: HostElement, edge: number, y: number): number {
   const { top, bottom } = node.getBoundingClientRect();
   const step = (gap: number) =>
     gap < edge ? Math.ceil(20 * Math.min(1, (edge - gap) / edge)) : 0;
-  const end = Math.max(0, node.scrollHeight - node.clientHeight);
   const from = node.scrollTop;
-  const to = Math.min(
-    end,
-    Math.max(0, from + step(bottom - y) - step(y - top)),
-  );
-  if (to !== from) node.scrollTop = to;
-  return to - from;
+  node.scrollTop = from + step(bottom - y) - step(y - top);
+  return node.scrollTop - from;
+}
+
+type Listener = readonly [
+  type: string,
+  listener: (event: Event) => void,
+  options?: { capture: true },
+];
+
+/** Adds the document's listeners when turned on, and removes them when turned off. */
+function toggled(
+  doc: HostDocument,
+  listeners: readonly Listener[],
+): (on: boolean) => void {
+  let listening = false;
+  return (on) => {
+    if (on === listening) return;
+    listening = on;
+    const change = on ? "addEventListener" : "removeEventListener";
+    for (const [type, l, options] of listeners) doc[change](type, l, options);
+  };
 }
 
 // An overlay is not the plain element it replaces: opening one creates its node.
