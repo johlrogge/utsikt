@@ -30,6 +30,8 @@ const row = (t: Track) =>
     }, "Like"),
   );
 
+const content = (t: Track) => h("div", {}, ...row(t).children);
+
 const plain = (tracks: readonly Track[]): View<Action> =>
   h("ul", {}, tracks.map(row));
 
@@ -81,7 +83,17 @@ bench("memo", memoized);
       windowed(
         tracks,
         { top, height: 960, row: 48, overscan: 240, keep: [0] },
-        (t) => memo("li", t.id, row, t),
+        // As README.md advises: memo on the row's content, inside the li.
+        (t, i) =>
+          h(
+            "li",
+            {
+              key: t.id,
+              "aria-posinset": i + 1,
+              "aria-setsize": tracks.length,
+            },
+            memo("div", t.id, content, t),
+          ),
         (height, before) =>
           h("li", {
             key: `gap ${before}`,
