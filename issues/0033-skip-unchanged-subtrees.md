@@ -1,5 +1,5 @@
 ---
-status: doing
+status: done
 ---
 
 # Big lists: skip a subtree whose template and data are unchanged

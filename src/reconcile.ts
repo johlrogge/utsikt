@@ -135,6 +135,8 @@ interface MountedElement<A extends Tagged> {
   watch: Element<A>["watch"];
   style: Style;
   children: readonly Mounted<A>[];
+  /** The memo it was last drawn from, if it was drawn whole. */
+  memo: Element<A>["memo"];
 }
 
 /** An entry that an observer of the kind gives. */
@@ -404,6 +406,7 @@ export function renderer<A extends Tagged>(
       watch: undefined,
       style: {},
       children: [],
+      memo: undefined,
     };
   }
 
@@ -423,6 +426,20 @@ export function renderer<A extends Tagged>(
       return;
     }
     const element = mounted as MountedElement<A>;
+    const { memo } = view;
+    const last = element.memo;
+    // Unset until the draw is done, so that a draw that throws is not skipped next time.
+    element.memo = undefined;
+    if (memo) {
+      if (memo.template !== last?.template || memo.data !== last.data) {
+        const drawn = memo.template(memo.data as never);
+        if (drawn.tag !== view.tag) {
+          throw new Error(`memo: ${drawn.tag} for ${view.tag}`);
+        }
+        patch(element, drawn, created);
+      }
+      return void (element.memo = memo);
+    }
     // An overlay opens before those inside it, which are above it on the stack.
     if (view.overlay && !element.overlay) open(element, view.overlay);
     element.overlay = view.overlay;

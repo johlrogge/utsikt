@@ -570,6 +570,30 @@ The drop index is worked out, never stored: the dragged row's middle moves by ho
 - `touch-action: none` keeps a touch on the handle from scrolling the page. It doesn't apply to an inline element, so the handle is an `inline-block`.
 - `resized` tells the content box, so a row's padding, border and margin belong on an element inside it, and the list has no `gap`, or the heights fall short.
 
+## Big lists: keep rows stable
+
+Each draw calls every view function and compares every attribute with its node. For a list of thousands of rows, `memo(tag, key, template, data)` skips a row whose `template` and `data` are the same references, `===`, as in the draw before: the template isn't called, and nothing under the row is read or written. Otherwise it calls `template(data)` and patches as usual. The row is matched by its tag and key, as a plain element with that key, and the template must return an element of that tag, or it is a type error. The match leaves out an overlay on the template's root: a plain `div` that opens as a menu or a modal is a new node, but a memo's root keeps its node. So put a menu or a modal on an element inside the row, not on its root:
+
+```ts
+const row = (t: Track) =>
+  h("li", { class: t.liked ? "liked" : "" }, h("span", {}, t.title));
+
+const list = (s: State) => h("ul", {}, s.tracks.map((t) => memo("li", t.id, row, t)));
+```
+
+The comparison is by reference, so the page keeps its row objects stable between draws. An update makes a new object only for the row that changed, `{ ...t, liked: true }`, and keeps the others as they were:
+
+```ts
+const like = (s: State, id: number): State => ({
+  ...s,
+  tracks: s.tracks.map((t) => t.id === id ? { ...t, liked: true } : t),
+});
+```
+
+The template is hoisted, a function defined once, like `row` above: an inline closure, `memo("li", t.id, (t) => row(t, s.playing), t)`, is a new function on every draw and never skips, which is safe but no faster. What the row shows comes from its `data` alone: a value that the template reads from elsewhere isn't seen until the data or the template changes. Reordered rows move without being drawn again. A skipped row keeps its events, `watch`, overlays and focus as they were, since nothing in it changed.
+
+The known cost: a skipped row isn't written again, so a value that other code put on its nodes, or that the user typed in a field in it, stays until its data changes. `bench/draw_bench.ts` times a redraw with one row changed, plain rows against `memo` rows, on the fake DOM: `just bench`.
+
 ## Use it in a project
 
 A project has its own copy of utsikt's files, at a tag, and commits it. Run this in the project's git repo. `<utsikt>` is a clone of utsikt that has the tag, and `<dir>` is an existing directory, where `src` and `tests` are made if they are missing:

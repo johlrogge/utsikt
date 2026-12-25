@@ -28,8 +28,8 @@ type Toggle<N extends keyof typeof toggles> = N | (typeof toggles)[N];
 /** What an event does. A function that returns null ignores the event. */
 export type Handler<A extends Tagged, Ev> = A | ((event: Ev) => A | null);
 
-export interface Element<A extends Tagged> {
-  readonly tag: Tag;
+export interface Element<A extends Tagged, T extends Tag = Tag> {
+  readonly tag: T;
   readonly key: Key | undefined;
   readonly attrs: Readonly<Record<string, Value>>;
   readonly on: Readonly<Record<string, Handler<A, never>>>;
@@ -41,6 +41,11 @@ export interface Element<A extends Tagged> {
   readonly autoscroll: Autoscroll<A> | undefined;
   readonly style: Style;
   readonly children: readonly View<A>[];
+  /** Drawn by `template(data)`, and skipped while both are the same as last time. */
+  readonly memo?: {
+    readonly template: (data: never) => Element<A>;
+    readonly data: unknown;
+  };
 }
 
 export type View<A extends Tagged> = Element<A> | string;
@@ -350,7 +355,7 @@ export type H<A extends Tagged> = <T extends Tag>(
   tag: T,
   attrs: Attrs<T, A>,
   ...children: Child<A>[]
-) => Element<A>;
+) => Element<A, T>;
 
 /** `h` for views whose events give actions of type `A`. */
 export function viewsOf<A extends Tagged>(): H<A> {
@@ -383,4 +388,21 @@ export function viewsOf<A extends Tagged>(): H<A> {
     style: style ?? {},
     children: children.flat().filter((child) => child !== null),
   });
+}
+
+/**
+ * An element that `template(data)` draws, matched as a plain one with its tag and key.
+ * While `template` and `data` are the same references as at the last draw, the draw
+ * skips it and all below it. An inline closure is new each time, so it never skips.
+ */
+export function memo<A extends Tagged, T extends Tag, D>(
+  tag: T,
+  key: Key,
+  template: (data: D) => Element<A, NoInfer<T>>,
+  data: D,
+): Element<A, T> {
+  return {
+    ...viewsOf<A>()(tag, { key } as Attrs<T, A>),
+    memo: { template, data } as NonNullable<Element<A>["memo"]>,
+  };
 }
