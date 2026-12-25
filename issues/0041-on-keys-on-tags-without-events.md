@@ -1,5 +1,5 @@
 ---
-status: open
+status: doing
 ---
 
 # A tag with no events accepts any key in `on`
