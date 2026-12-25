@@ -213,6 +213,7 @@ export class FakeElement extends FakeNode implements HostElement {
       clientY: 0,
       pointerId: 1,
       pointerType: "mouse",
+      button: 0,
       ...init,
     };
     const { pointers } = this.doc;
@@ -324,7 +325,10 @@ export type PointerType = `pointer${"down" | "move" | "up" | "cancel"}`;
 
 /** What a pointer event tells, each with a default. */
 export type PointerInit = Partial<
-  Pick<PointerEvent, "clientX" | "clientY" | "pointerId" | "pointerType">
+  Pick<
+    PointerEvent,
+    "clientX" | "clientY" | "pointerId" | "pointerType" | "button"
+  >
 >;
 
 type Entry<K extends keyof HostObservers> = Parameters<
