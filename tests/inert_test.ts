@@ -17,7 +17,7 @@ function setup(options?: Options) {
   const root = doc.createElement("main");
   const render = renderer<Action>(root, doc, () => {}, options);
   const inert = () => [nav!, status!, aside!].map((el) => el.inert);
-  return { doc, render, inert, nav: nav!, aside: aside! };
+  return { doc, root, render, inert, nav: nav!, aside: aside! };
 }
 
 const overlay = (kind: "modal" | "menu" | "gesture", which: string) =>
@@ -81,12 +81,20 @@ Deno.test("a page without outside makes nothing inert", () => {
   assert.deepEqual(inert(), [false, false, false]);
 });
 
-Deno.test("an element that a page made inert itself is left alone", () => {
+Deno.test("an element not named, that a page made inert, is left alone", () => {
   const { render, aside } = setup(outside);
   aside.inert = true;
   render(page(overlay("modal", "confirm")));
   render(page());
   assert.equal(aside.inert, true);
+});
+
+Deno.test("a named element is cleared when the last modal closes", () => {
+  const { render, nav } = setup(outside);
+  nav.inert = true;
+  render(page(overlay("modal", "confirm")));
+  render(page());
+  assert.equal(nav.inert, false);
 });
 
 Deno.test("a named id that is missing throws when a modal opens", () => {
@@ -101,8 +109,10 @@ Deno.test("a named id that is missing throws when a modal opens", () => {
 });
 
 Deno.test("a missing id throws again on the next draw with the modal open", () => {
-  const { doc, render, inert } = setup({ outside: ["nav", "gone"] });
+  const { doc, root, render, inert } = setup({ outside: ["nav", "gone"] });
   assert.throws(() => render(page(overlay("modal", "confirm"))));
+  // The draw that threw still gave the modal the focus.
+  assert.equal(doc.activeElement, root.all("button")[0]);
   const gone = doc.createElement("div");
   gone.setAttribute("id", "gone");
   render(page(overlay("modal", "confirm")));
@@ -118,4 +128,19 @@ Deno.test("an element taken out of the document is not found", () => {
   parent.insertBefore(inner, null);
   parent.removeChild(inner);
   assert.throws(() => render(page(overlay("modal", "confirm"))), /"inner"/);
+});
+
+Deno.test("the fake finds the first of two ids in document order", () => {
+  const doc = new FakeDocument();
+  const parent = doc.createElement("div");
+  const [later, first] = [doc.createElement("p"), doc.createElement("p")];
+  for (const el of [later, first]) {
+    el.setAttribute("id", "twice");
+    parent.insertBefore(el, parent.children[0] ?? null);
+  }
+  assert.equal(doc.getElementById("twice"), first);
+  parent.removeChild(later);
+  assert.equal(doc.getElementById("twice"), first);
+  parent.removeChild(first);
+  assert.equal(doc.getElementById("twice"), null);
 });

@@ -315,9 +315,14 @@ export function renderer<A extends Tagged>(
     stack = kept;
     listen(stack.length > 0);
     scrolls();
+    moveFocus(draw, dropped);
+    // After the focus, so that a missing id leaves the modal with it.
     inert(trapping() !== undefined);
-    // One move of the focus per draw, since each move gives the element it leaves a
-    // blur, and a blur may draw again: read all first, and then move it once.
+  };
+
+  // One move of the focus per draw, since each move gives the element it leaves a blur,
+  // and a blur may draw again: read all first, and then move it once.
+  function moveFocus(draw: number, dropped: readonly Open<A>[]): void {
     const asked = asking.findLast(({ node }) => !behind(node));
     const last = opened.at(-1);
     const restore = lost && !root.contains(doc.activeElement) ? lost : null;
@@ -327,7 +332,7 @@ export function renderer<A extends Tagged>(
     if (asked && (focusAsked(asked) || newer())) return;
     if (last && (focusFirst(last.mounted) || newer())) return;
     if (restore && !dropped.toReversed().some(focusOpener)) refocus(restore);
-  };
+  }
 
   function focusAsked(
     { node, select }: { node: HostElement; select: boolean },
