@@ -257,3 +257,42 @@ Deno.test("list keys move the focus between rows, from the state", () => {
   assert.equal(li()[0]!.scrolls.length, 2);
   assert.equal(doc.press("x").defaultPrevented, false);
 });
+
+Deno.test("a field created behind a modal that the same draw opens doesn't take the focus", () => {
+  const { doc, root, render } = setup();
+  render([]);
+  render([
+    h("input", {
+      key: "behind",
+      name: "behind",
+      value: "",
+      focus: "on-create",
+    }),
+    h(
+      "div",
+      { key: "m", overlay: { kind: "modal", close: { type: "closed" } } },
+      h("button", { type: "button" }, "Cancel"),
+    ),
+  ]);
+  assert.equal(doc.activeElement, root.all("button")[0]);
+  assert.deepEqual(root.all("input")[0]!.focusCalls, []);
+});
+
+Deno.test("a row that moves while its token changes takes the focus", () => {
+  const { doc, root, render } = setup();
+  render(rows(["a", "b", "c"], "a", 0));
+  const c = root.all("li")[2]!;
+  render(rows(["c", "a", "b"], "c", 1));
+  assert.equal(root.all("li")[0], c, "the row is kept, and moved");
+  assert.equal(doc.activeElement, c);
+  assert.deepEqual(c.scrolls, nearest);
+});
+
+Deno.test("a new tag with the same key is created, so its token doesn't ask", () => {
+  const { doc, root, render } = setup();
+  render([h("li", { key: "x", tabindex: "-1", focus: { when: 0 } })]);
+  render([h("div", { key: "x", tabindex: "-1", focus: { when: 1 } })]);
+  const div = root.all("div")[0]!;
+  assert.notEqual(doc.activeElement, div);
+  assert.deepEqual(div.focusCalls, []);
+});
