@@ -572,7 +572,7 @@ The drop index is worked out, never stored: the dragged row's middle moves by ho
 
 ## Big lists: keep rows stable
 
-Each draw calls every view function and compares every attribute with its node. For a list of thousands of rows, `memo(tag, key, template, data)` skips a row whose `template` and `data` are the same references, `===`, as in the draw before: the template isn't called, and nothing under the row is read or written. Otherwise it calls `template(data)` and patches as usual. The row is matched by its tag and key, as a plain element with that key, and the template must return an element of that tag, or it is a type error:
+Each draw calls every view function and compares every attribute with its node. For a list of thousands of rows, `memo(tag, key, template, data)` skips a row whose `template` and `data` are the same references, `===`, as in the draw before: the template isn't called, and nothing under the row is read or written. Otherwise it calls `template(data)` and patches as usual. The row is matched by its tag and key, as a plain element with that key, and the template must return an element of that tag, or it is a type error. The match leaves out an overlay on the template's root: a plain `div` that opens as a menu or a modal is a new node, but a memo's root keeps its node. So put a menu or a modal on an element inside the row, not on its root:
 
 ```ts
 const row = (t: Track) =>
