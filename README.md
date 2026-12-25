@@ -594,6 +594,106 @@ The template is hoisted, a function defined once, like `row` above: an inline cl
 
 The known cost: a skipped row isn't written again, so a value that other code put on its nodes, or that the user typed in a field in it, stays until its data changes. `bench/draw_bench.ts` times a redraw with one row changed, plain rows against `memo` rows, on the fake DOM: `just bench`.
 
+## Long lists
+
+A list of 100,000 rows is too many nodes to draw. `windowed(rows, window, row, gap)`, from `src/windowed.ts`, draws the rows near the visible part and the ones the page keeps, in index order, and between them a gap that holds the place of the rest. `rows` is anything with a `length` and a `slice(start, end)`, which a readonly array is. `window` is `{ top, height, row, overscan, keep }`, in CSS px: the list's `scrollTop`, from its `scroll` event, its visible height, from `watch.resized`, the one height of every row, how far beyond each edge rows are drawn, and the indices drawn wherever they are. An index out of range, such as −1, keeps nothing. `row(r, index)` draws a row and `gap(height, before)` a gap, where `before` is the index of the row after it, or `length` at the end:
+
+```ts
+// A page is the rows in view, less one: how far PageUp and PageDown move the focus.
+const page = (s: State) => Math.max(1, Math.floor(s.height / s.row) - 1);
+
+const list = (s: State) =>
+  h("ul", {
+    class: s.compact ? "tracks compact" : "tracks",
+    style: { "--row": `${s.row}px` },
+    watch: { resized: ({ width, height }) => ({ type: "sized", width, height }) },
+    on: { scroll: (e) => ({ type: "scrolled", top: e.currentTarget.scrollTop }) },
+  }, windowed(
+    s.tracks,
+    {
+      top: s.top,
+      height: s.height,
+      row: s.row,
+      overscan: 4 * s.row,
+      // Each row a key moves the focus to, and the one being dragged.
+      keep: [
+        0,
+        s.current - page(s),
+        s.current - 1,
+        s.current,
+        s.current + 1,
+        s.current + page(s),
+        s.tracks.length - 1,
+        s.dragged,
+      ],
+    },
+    (t, i) =>
+      h("li", {
+        key: t.id,
+        tabindex: i === s.current ? "0" : "-1",
+        "aria-posinset": i + 1,
+        "aria-setsize": s.tracks.length,
+        keys: "own",
+        on: {
+          focusin: { type: "focused", index: i },
+          keydown: (e) => {
+            const step = by(e.key, s);
+            return step === null ? null : { type: "step", from: i, by: step };
+          },
+        },
+        ...(i === s.current ? { focus: { when: s.asked } } : {}),
+      }, memo("span", t.id, content, t)),
+    (height, before) =>
+      h("li", {
+        key: `gap ${before}`,
+        class: "gap",
+        "aria-hidden": "true",
+        style: { "--height": `${height}px` },
+      }),
+  ));
+
+// The keys of "Focus from the state", and its `update`, with the row's index as `from`.
+const by = (key: string, s: State): number | "first" | "last" | null =>
+  ({
+    ArrowDown: 1,
+    ArrowUp: -1,
+    PageDown: page(s),
+    PageUp: -page(s),
+    Home: "first",
+    End: "last",
+  } as const)[key] ?? null;
+```
+
+The gaps and rows add up to `length × row`, so the scrollbar is the whole list's. No gap is 0 high, and no two are next to each other. A gap is keyed by the row after it, so it never crosses a row: a scroll moves no row that stays drawn, and a kept row keeps its node wherever the window goes, its focus and its pointer's capture with it. That holds for scrolls, not for every edit of the list: a big edit above a kept row, such as many rows deleted, can move it past a gap. The focused row is never moved, since the renderer moves the others around it, but a dragged row that is moved loses its pointer's capture. `top` is kept between 0 and the end, so a list that shrank below the scroll draws its end. The rows have `aria-posinset` and `aria-setsize`, so a screen reader tells where a row is in the whole list; the gaps are `aria-hidden`.
+
+The page keeps the focused row in `keep`, from its `focusin`, or a row scrolled away is removed while it has the focus, and the focus goes with it. It keeps every row a key moves the focus to, as well: a row newly drawn doesn't take the focus from `focus: { when }`, as [Focus from the state](#focus-from-the-state) says, but a kept one does. So with the last row kept, End on 100,000 rows focuses it, at its place after the gap, and scrolls it into view; the browser's `scroll` then brings the window to it. Home, PageUp, PageDown, Up and Down move to rows kept the same way, and `page` is the one function that both `keep` and the keys read. The rule: the row that takes the focus must be drawn in the draw before the one that asks. A jump to a row that no key can predict, such as typeahead, a search hit or going to the playing track, needs that row kept one draw before the ask: one action puts it in `keep`, and the next one asks. A dragged row is kept, so its handle keeps the pointer while the list scrolls past it.
+
+`memo` goes on the row's content inside the `li`, not on the `li`, whose `aria-posinset` changes when a row is inserted above. Every row has the one height, and the CSS makes it so; the state chooses it and the layout, `compact`, from the width that `resized` tells, and writes it as `--row`. In the compact layout, a narrow panel or a phone, a row is always two lines tall, and a title longer than two lines is clamped:
+
+```css
+.tracks {
+  overflow-y: auto;
+}
+.tracks > li {
+  height: var(--row);
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.tracks > li.gap {
+  height: var(--height);
+}
+/* The compact layout: two lines, whether the title takes one or more. */
+.tracks.compact .title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+```
+
+Rows of measured heights, fetching rows by range, find in page over rows not drawn, and two-dimensional windows are left out. A browser's limit on an element's height puts a ceiling of about 370,000 rows of 48px. `bench/draw_bench.ts` times one scroll step of 100,000 `memo` rows: `just bench`.
+
 ## Use it in a project
 
 A project has its own copy of utsikt's files, at a tag, and commits it. Run this in the project's git repo. `<utsikt>` is a clone of utsikt that has the tag, and `<dir>` is an existing directory, where `src` and `tests` are made if they are missing:
