@@ -420,7 +420,10 @@ export class FakeDocument implements HostDocument {
   readonly capturing: Listeners = [];
   /** The pointers that are down, each with the element that captured it, if one did. */
   readonly pointers = new Map<number, FakeElement | null>();
-  /** How often an element's attributes or children were read or changed. */
+  /**
+   * How often an attribute was read, set or removed, and a child inserted or removed. A
+   * move counts twice: `insertBefore` removes the node from where it was first.
+   */
   touches = 0;
 
   /** The last observer made of each kind. */

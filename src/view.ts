@@ -42,12 +42,10 @@ export interface Element<A extends Tagged, T extends Tag = Tag> {
   readonly style: Style;
   readonly children: readonly View<A>[];
   /** Drawn by `template(data)`, and skipped while both are the same as last time. */
-  readonly memo?: Memo<A>;
-}
-
-interface Memo<A extends Tagged> {
-  readonly template: (data: never) => Element<A>;
-  readonly data: unknown;
+  readonly memo?: {
+    readonly template: (data: never) => Element<A>;
+    readonly data: unknown;
+  };
 }
 
 export type View<A extends Tagged> = Element<A> | string;
@@ -405,6 +403,6 @@ export function memo<A extends Tagged, T extends Tag, D>(
 ): Element<A, T> {
   return {
     ...viewsOf<A>()(tag, { key } as Attrs<T, A>),
-    memo: { template, data } as Memo<A>,
+    memo: { template, data } as NonNullable<Element<A>["memo"]>,
   };
 }

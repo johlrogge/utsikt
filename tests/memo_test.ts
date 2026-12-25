@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { renderer } from "../src/reconcile.ts";
-import { memo, type View, viewsOf } from "../src/view.ts";
+import { type Element, memo, type View, viewsOf } from "../src/view.ts";
 import { FakeDocument, type FakeElement } from "./dom.ts";
 
 type Action =
@@ -15,6 +15,7 @@ interface Track {
   readonly liked: boolean;
   /** The menu that is open in the row, or the focus it asks for. */
   readonly menu?: boolean;
+  readonly modal?: boolean;
   readonly asked?: number;
 }
 
@@ -46,6 +47,17 @@ function setup() {
           role: "menu",
           overlay: { kind: "menu", close: { type: "closed", id: t.id } },
         }, h("button", { type: "button" }, "Remove"))
+        : null,
+      t.modal
+        ? h(
+          "div",
+          {
+            role: "dialog",
+            overlay: { kind: "modal", close: { type: "closed", id: t.id } },
+          },
+          h("button", { type: "button" }, "Cancel"),
+          h("button", { type: "button" }, "OK"),
+        )
         : null,
     );
   };
@@ -168,6 +180,31 @@ Deno.test("a skipped row's events, watch, menu and focus keep working", () => {
   assert.equal(doc.activeElement, row);
 });
 
+Deno.test("a modal in a skipped row keeps Tab, the page behind it and its opener", () => {
+  const { doc, root, actions, render, list, counts, lis } = setup();
+  const button = (text: string) =>
+    root.all("button").find((b) => b.text === text)!;
+  render([list(tracks)]);
+  const opener = lis()[0]!.all("button")[0]!;
+  opener.focus();
+  const open = tracks.map((t) => t.id === 2 ? { ...t, modal: true } : t);
+  render([list(open)]);
+  render([list([...open])]);
+  assert.deepEqual(counts().drawn, [1, 2, 3, 2]);
+  assert.equal(doc.activeElement, button("Cancel"));
+  doc.press("Tab");
+  assert.equal(doc.activeElement, button("OK"));
+  doc.press("Tab");
+  assert.equal(doc.activeElement, button("Cancel"));
+  // The rows behind the modal give no actions.
+  lis()[2]!.all("button")[0]!.click();
+  assert.deepEqual(actions.filter((a) => a.type === "liked"), []);
+  // Closed, the focus goes back to the opener, in a row that stays skipped.
+  render([list(tracks)]);
+  assert.deepEqual(counts().drawn, [2]);
+  assert.equal(doc.activeElement, opener);
+});
+
 Deno.test("a removed row that was skipped is observed no more", () => {
   const { doc, actions, render, list, lis } = setup();
   render([list(tracks)]);
@@ -180,21 +217,30 @@ Deno.test("a removed row that was skipped is observed no more", () => {
   assert.deepEqual(actions, []);
 });
 
-Deno.test("a row whose template threw is drawn again with the same data", () => {
-  const { render, row, counts, lis } = setup();
-  let fails = true;
-  const flaky = (t: Track) => {
-    if (fails) throw new Error("not yet");
-    return row(t);
-  };
+Deno.test("a row whose draw threw halfway is drawn whole by its last memo", () => {
+  const { render, lis } = setup();
   const t = tracks[0]!;
-  render([h("ul", {}, memo("li", t.id, row, t))]);
-  assert.throws(() => render([h("ul", {}, memo("li", t.id, flaky, t))]));
-  fails = false;
-  counts();
-  render([h("ul", {}, memo("li", t.id, flaky, t))]);
-  assert.deepEqual(counts().drawn, [1]);
-  assert.equal(lis().length, 1);
+  const fails = (): Element<Action, "em"> => {
+    throw new Error("not yet");
+  };
+  const a = (t: Track) => h("li", { class: "a" }, h("span", {}, `A ${t.id}`));
+  // B writes its span, and then the memo inside it throws.
+  const b = (t: Track) =>
+    h(
+      "li",
+      { class: "b" },
+      h("span", {}, `B ${t.id}`),
+      memo("em", 1, fails, t),
+    );
+  const draw = (template: typeof a) =>
+    render([h("ul", {}, memo("li", t.id, template, t))]);
+  draw(a);
+  assert.throws(() => draw(b), /not yet/);
+  draw(a);
+  const [li] = lis();
+  assert.equal(li!.getAttribute("class"), "a");
+  assert.equal(li!.text, "A 1");
+  assert.equal(li!.children.length, 1);
 });
 
 Deno.test("a template must give an element of the memo's tag", () => {
