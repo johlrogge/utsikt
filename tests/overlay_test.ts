@@ -481,19 +481,22 @@ Deno.test("a menu doesn't keep Tab inside", () => {
   assert.equal(doc.activeElement, find("Rename"));
 });
 
-Deno.test("keyed: Esc closes, Tab moves in a modal only", () => {
+Deno.test("keyed: Esc closes, Tab moves in a modal only, wherever it is", () => {
   const press = (key: string, shiftKey = false) => ({ key, shiftKey });
   const a = { type: "x" };
-  assert.equal(keyed(press("Escape"), undefined), null);
-  assert.deepEqual(keyed(press("Escape"), { kind: "menu", close: a }), {
-    type: "close",
-  });
-  assert.deepEqual(keyed(press("Tab", true), { kind: "modal", close: a }), {
+  const modal = { kind: "modal", close: a } as const;
+  const menu = { kind: "menu", close: a } as const;
+  const gesture = { kind: "gesture", close: a } as const;
+  assert.equal(keyed(press("Escape"), []), null);
+  assert.deepEqual(keyed(press("Escape"), [menu]), { type: "close" });
+  assert.deepEqual(keyed(press("Tab", true), [modal]), { type: "tab", by: -1 });
+  assert.equal(keyed(press("Tab"), [menu]), null);
+  assert.equal(keyed(press("Tab"), [gesture]), null);
+  assert.deepEqual(keyed(press("Tab"), [modal, gesture]), {
     type: "tab",
-    by: -1,
+    by: 1,
   });
-  assert.equal(keyed(press("Tab"), { kind: "menu", close: a }), null);
-  assert.equal(keyed(press("Enter"), { kind: "modal", close: a }), null);
+  assert.equal(keyed(press("Enter"), [modal]), null);
 });
 
 // Checked by `deno check`: each line stops compiling if the types get looser.
@@ -603,25 +606,57 @@ Deno.test("with a menu opened above a gesture, Esc closes the menu first", () =>
   assert.deepEqual(actions.slice(1), [closed("a")]);
 });
 
-Deno.test("an Esc that a field in a gesture turns into an action gives no close", () => {
-  const { doc, root, actions, render } = setup();
-  const cancel = { type: "pressed", which: "cancel" } as const;
+Deno.test("Tab under a gesture in a modal wraps inside the modal", () => {
+  const { doc, actions, render, find } = setup();
   const page = (dragging: boolean) => [
-    h(
-      "div",
-      {
-        ...dragging ? gesture("a") : {},
-      },
-      h("input", {
-        name: "q",
-        value: "",
-        on: { keydown: onKey<Action>({ Escape: cancel }) },
-      }),
+    button("Open"),
+    modal(
+      "d",
+      button("First"),
+      h(
+        "div",
+        { key: "row", ...dragging ? gesture("row") : {} },
+        button("Row"),
+      ),
+      button("Last"),
     ),
   ];
   render(page(false));
-  root.all("input")[0]!.focus();
+  render(page(true));
+  find("Last").focus();
+  assert.equal(doc.press("Tab").defaultPrevented, true);
+  assert.equal(doc.activeElement, find("First"));
+  find("Open").click();
+  assert.deepEqual(actions, []);
+});
+
+Deno.test("a gesture inside an open menu closes first on Esc, then the menu", () => {
+  const { doc, actions, render } = setup();
+  const page = (dragging: boolean) => [
+    menu(
+      "m",
+      h(
+        "div",
+        { key: "row", ...dragging ? gesture("row") : {} },
+        button("Row"),
+      ),
+    ),
+  ];
+  render(page(false));
   render(page(true));
   doc.press("Escape");
-  assert.deepEqual(actions, [cancel]);
+  assert.deepEqual(actions, [closed("row")]);
+  render(page(false));
+  doc.press("Escape");
+  assert.deepEqual(actions.slice(1), [closed("m")]);
+});
+
+Deno.test("a menu opened over a gesture gives the focus back to its opener", () => {
+  const { doc, render, find } = setup();
+  render(rows("a"));
+  find("After").focus();
+  render(rows("a", menu("m", button("Item"))));
+  assert.equal(doc.activeElement, find("Item"));
+  render(rows("a"));
+  assert.equal(doc.activeElement, find("After"));
 });

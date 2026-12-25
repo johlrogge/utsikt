@@ -274,15 +274,17 @@ export function renderer<A extends Tagged>(
   }
 
   function onKeydown(event: Event): void {
-    const open = stack.at(-1)?.mounted;
-    if (!open?.overlay || handled.has(event)) return;
-    const key = keyed(event as KeyboardEvent, open.overlay);
-    if (key?.type === "close") dispatch(open.overlay.close);
-    if (key?.type !== "tab") return;
+    const top = stack.at(-1)?.mounted.overlay;
+    if (!top || handled.has(event)) return;
+    const overlays = stack.flatMap((e) => e.mounted.overlay ?? []);
+    const key = keyed(event as KeyboardEvent, overlays);
+    if (key?.type === "close") dispatch(top.close);
+    const modal = trapping();
+    if (key?.type !== "tab" || !modal) return;
     event.preventDefault();
-    const order = elements(open);
+    const order = elements(modal);
     const at = order.findIndex((m) => m.node === doc.activeElement);
-    if (at < 0) return void focusFirst(open);
+    if (at < 0) return void focusFirst(modal);
     for (let step = 1; step <= order.length; step++) {
       const next = order[(at + key.by * step + order.length) % order.length]!;
       // As in a browser, Tab passes by what only a script may focus.
@@ -292,10 +294,15 @@ export function renderer<A extends Tagged>(
     }
   }
 
-  // While a modal is open, the page behind it gives no actions, even with a menu on top.
+  // While a modal is open, the page behind it gives no actions and Tab stays inside it,
+  // even with a menu or a gesture on top.
+  function trapping(): MountedElement<A> | undefined {
+    return stack.findLast((e) => traits(e.mounted.overlay)?.traps)?.mounted;
+  }
+
   function behind(node: HostNode): boolean {
-    const modal = stack.findLast((e) => traits(e.mounted.overlay)?.traps);
-    return modal !== undefined && !modal.mounted.node.contains(node);
+    const modal = trapping();
+    return modal !== undefined && !modal.node.contains(node);
   }
 
   // The browser would put the focus on the body. Instead it goes to the nearest element
@@ -388,10 +395,10 @@ export function renderer<A extends Tagged>(
   }
 
   function open(mounted: MountedElement<A>, overlay: Overlay<A>): void {
-    const focuses = traits(overlay)?.focuses;
-    const entry = { mounted, opener: focuses ? doc.activeElement : null };
+    const creates = traits(overlay)?.creates;
+    const entry = { mounted, opener: creates ? doc.activeElement : null };
     stack.push(entry);
-    if (focuses) opened.push(entry);
+    if (creates) opened.push(entry);
   }
 
   function patchAttrs(
@@ -506,8 +513,7 @@ export function renderer<A extends Tagged>(
   }
 }
 
-// An overlay is not the plain element it replaces: opening one creates its node, but for
-// a gesture, whose node holds the pointer.
+// An overlay of a kind that creates its node is not the plain element it replaces.
 function identityOf(view: View<Tagged>): string {
   if (typeof view === "string") return "text";
   const { overlay } = view;

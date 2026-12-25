@@ -13,14 +13,14 @@ export interface Overlay<A extends Tagged> {
 }
 
 /**
- * What each kind does beside giving its close on Esc: whether opening it creates its
- * node, moves the focus into it, keeps Tab inside and the page behind still, and
+ * What each kind does beside giving its close on Esc: whether opening it creates a new
+ * element, which takes the focus, keeps Tab inside and the page behind still, and
  * whether a click outside closes it. A gesture keeps its node, which holds the pointer.
  */
 const kinds = {
-  modal: { creates: true, focuses: true, traps: true, outside: false },
-  menu: { creates: true, focuses: true, traps: false, outside: true },
-  gesture: { creates: false, focuses: false, traps: false, outside: false },
+  modal: { creates: true, traps: true, outside: false },
+  menu: { creates: true, traps: false, outside: true },
+  gesture: { creates: false, traps: false, outside: false },
 } as const;
 
 export type Kind = keyof typeof kinds;
@@ -48,16 +48,18 @@ export function closed<T>(
   };
 }
 
-/** What a key does to the top overlay: close it, move the focus by one, or nothing. */
+/**
+ * What a key does: Esc closes the top overlay, and Tab moves the focus by one inside the
+ * last one that keeps Tab inside, whatever is above it.
+ */
 export type Keyed = { type: "close" } | { type: "tab"; by: 1 | -1 } | null;
 
 export function keyed(
   event: { readonly key: string; readonly shiftKey: boolean },
-  top: Overlay<Tagged> | undefined,
+  stack: readonly Overlay<Tagged>[],
 ): Keyed {
-  if (top === undefined) return null;
-  if (event.key === "Escape") return { type: "close" };
-  if (event.key === "Tab" && kinds[top.kind].traps) {
+  if (event.key === "Escape" && stack.length > 0) return { type: "close" };
+  if (event.key === "Tab" && stack.some((o) => traits(o)?.traps)) {
     return { type: "tab", by: event.shiftKey ? -1 : 1 };
   }
   return null;
