@@ -129,8 +129,9 @@ Deno.test("windowed with no height draws the overscan only", () => {
 type Action =
   | { type: "scrolled"; top: number }
   | { type: "focused"; index: number }
-  | { type: "step"; from: number; by: 1 | -1 | "last" }
+  | { type: "step"; from: number; by: Step }
   | { type: "grabbed"; index: number };
+type Step = number | "first" | "last";
 const h = viewsOf<Action>();
 
 interface S {
@@ -144,14 +145,17 @@ interface S {
 const row = 48;
 const height = 480;
 
-const by = (key: string) =>
-  key === "ArrowDown"
-    ? 1
-    : key === "ArrowUp"
-    ? -1
-    : key === "End"
-    ? "last"
-    : null;
+// How far a key moves the focus: a page is the rows in view, less one.
+const page = (_s: S) => Math.max(1, Math.floor(height / row) - 1);
+const by = (key: string, s: S): Step | null =>
+  ({
+    ArrowDown: 1,
+    ArrowUp: -1,
+    PageDown: page(s),
+    PageUp: -page(s),
+    Home: "first",
+    End: "last",
+  } as const)[key] ?? null;
 
 const list = (s: S): View<Action> =>
   h(
@@ -171,9 +175,12 @@ const list = (s: S): View<Action> =>
         overscan: 96,
         // Each row a key moves the focus to, and the one being dragged.
         keep: [
+          0,
+          s.current - page(s),
           s.current - 1,
           s.current,
           s.current + 1,
+          s.current + page(s),
           s.tracks.length - 1,
           s.grabbed,
         ],
@@ -191,7 +198,7 @@ const list = (s: S): View<Action> =>
             on: {
               focusin: { type: "focused", index: i },
               keydown: (e) => {
-                const step = by(e.key);
+                const step = by(e.key, s);
                 return step === null
                   ? null
                   : { type: "step", from: i, by: step };
@@ -225,7 +232,9 @@ function update(s: S, a: Action): S {
     case "grabbed":
       return { ...s, grabbed: a.index };
     case "step": {
-      const to = a.by === "last"
+      const to = a.by === "first"
+        ? 0
+        : a.by === "last"
         ? last
         : Math.max(0, Math.min(last, a.from + a.by));
       return { ...s, current: to, asked: s.asked + 1 };
@@ -281,7 +290,8 @@ Deno.test("gaps are hidden and hold the place of the rows left out", () => {
   const gaps = lis().filter((li) => li.getAttribute("class") === "gap");
   for (const gap of gaps) assert.equal(gap.getAttribute("aria-hidden"), "true");
   assert.deepEqual(gaps.map((g) => g.style.getPropertyValue("--height")), [
-    `${(498 - 2) * 48}px`,
+    `${(9 - 2) * 48}px`,
+    `${(498 - 10) * 48}px`,
     `${(99_999 - 512) * 48}px`,
   ]);
   const row = lis().find((li) => li.text === "Track 500")!;
@@ -317,13 +327,39 @@ Deno.test("End on 100k rows focuses the last, and the browser's scroll brings th
   // The browser scrolls the row into view, at its offset, and tells.
   scroll(48 * 100_000 - height);
   assert.equal(ul.scrollTop, 48 * 100_000 - height);
-  assert.deepEqual(tracksIn(lis()), range(99_988, 100_000));
+  assert.deepEqual(tracksIn(lis()), [0, ...range(99_988, 100_000)]);
   assert.equal(doc.activeElement, last);
   // Up steps to the row before, which is kept too.
   doc.press("ArrowUp");
   draw();
   assert.equal(doc.activeElement, byKey(99_998));
 });
+
+// From a row far from the window, each key's target is drawn only because it is kept,
+// so it exists before the draw that asks, and takes the focus.
+for (
+  const [key, target] of [
+    ["Home", 0],
+    ["PageUp", 50_005 - 9],
+    ["PageDown", 50_005 + 9],
+  ] as const
+) {
+  Deno.test(`${key} from far away focuses the kept row it moves to`, () => {
+    const { doc, scroll, draw, byKey } = setup();
+    scroll(48 * 50_000);
+    byKey(50_005).focus();
+    draw();
+    scroll(48 * 1_000);
+    const kept = byKey(target);
+    assert.ok(kept, "drawn before the key");
+    doc.press(key);
+    draw();
+    assert.equal(byKey(target), kept);
+    assert.equal(doc.activeElement, kept);
+    assert.deepEqual(kept.focusCalls, [{ preventScroll: true }]);
+    assert.deepEqual(kept.scrolls, [{ block: "nearest" }]);
+  });
+}
 
 Deno.test("a captured row keeps its capture while the window moves past it both ways", () => {
   const { doc, scroll, draw, byKey } = setup();
