@@ -59,7 +59,7 @@ interface Tags extends SvgTags {
   h5: Plain;
   h6: Plain;
   p: Plain;
-  span: { attrs: unknown; events: Pointer };
+  span: Pointing;
   b: Plain;
   small: Plain;
   em: Plain;
@@ -70,8 +70,8 @@ interface Tags extends SvgTags {
   pre: Plain;
   blockquote: Plain;
   hr: Plain;
-  ul: Plain;
-  ol: Plain;
+  ul: Pointing;
+  ol: Pointing;
   li: Row;
   dl: Plain;
   dt: Plain;
@@ -189,6 +189,12 @@ type Pointer =
   | "pointerup"
   | "pointercancel"
   | "lostpointercapture";
+
+/** A tag that hears a gesture, such as a list hearing a swipe's press and end. */
+interface Pointing {
+  attrs: unknown;
+  events: Pointer;
+}
 
 interface Plain {
   attrs: unknown;

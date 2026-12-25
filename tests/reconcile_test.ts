@@ -762,13 +762,17 @@ export function typedPerTag(): void {
   });
   // @ts-expect-error only a field or a button takes the focus when created
   h("div", { focus: "on-create" });
-  // @ts-expect-error only a row, a span or a button captures the pointer
+  // @ts-expect-error only a tag that gives pointer events captures the pointer
   h("p", { capture: "pointer" });
   h("details", {
     open: "open",
     // @ts-expect-error a details gives no pointer events
     on: { pointerdown: { type: "pressed", id: 1 } },
   });
+  // A list hears a gesture's pointer events, but no click.
+  h("ul", { on: { pointerdown: { type: "pressed", id: 1 } } });
+  // @ts-expect-error a list gives no click
+  h("ol", { on: { click: { type: "pressed", id: 1 } } });
   // A pointer handler reads the pointer and its own node.
   h("span", {
     capture: "pointer",
