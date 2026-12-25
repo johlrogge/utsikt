@@ -55,6 +55,18 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.18.0
+
+- **Changed:**
+  - `capture: "pointer"` also captures on the first `pointermove` whose handler gives an action while a button is pressed, unless the element already holds the pointer. A row can then capture only once a swipe starts, so a tap on a button inside it stays a click.
+  - The README's swipe recipe is rebuilt on it: the list records where a press starts, and the row captures past the slop, from anywhere in the row, buttons included.
+  - The drag recipe puts `pointerup`, `pointercancel` and `lostpointercapture` on every handle, so a press released before the next draw ends the drag.
+- **Breaks:**
+  - A page with `capture: "pointer"` whose `pointermove` gives an action while pressed, and which didn't capture on the press, now captures on that move.
+  - A project's own `HostElement` needs `hasPointerCapture(pointerId)`.
+  - `tests/dom.ts`: `pointer()` gives `buttons`; capturing a pointer that isn't pressed does nothing, as in a browser; moving the capture gives the old holder `lostpointercapture`.
+- **In your code:** a page that copied the swipe recipe takes the new one; one that copied the drag recipe adds the three end handlers to every handle.
+
 ### v0.17.0
 
 - **Changed:** drag to reorder, for MDMA's track lists. See "Drag to reorder" in `README.md`: a recipe with no code of its own, on three new pieces.
