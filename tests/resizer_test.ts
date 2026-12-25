@@ -8,6 +8,7 @@ type Action =
   | { type: "resizeBegan"; pointerId: number; x: number }
   | { type: "resizeMoved"; pointerId: number; x: number }
   | { type: "resizeEnded"; pointerId: number }
+  | { type: "stepped"; by: number }
   | { type: "resized"; width: number };
 const h = viewsOf<Action>();
 
@@ -27,12 +28,12 @@ const max = 400;
 const step = 10;
 const clamp = (width: number) => Math.min(max, Math.max(min, width));
 
-/** The width each key gives, from the width now; other keys keep their default. */
-const keyed: Record<string, (width: number) => number> = {
-  ArrowLeft: (width) => width - step,
-  ArrowRight: (width) => width + step,
-  Home: () => min,
-  End: () => max,
+/** What each key does to the width; other keys keep their default. */
+const keyed: Record<string, Action> = {
+  ArrowLeft: { type: "stepped", by: -step },
+  ArrowRight: { type: "stepped", by: step },
+  Home: { type: "resized", width: min },
+  End: { type: "resized", width: max },
 };
 
 const tracks = (s: S): View<Action> =>
@@ -79,24 +80,29 @@ function resizer(s: S): View<Action> {
     on: {
       pointerdown: ({ button, pointerId, clientX: x }) =>
         s.resize || button !== 0 ? null : { type: "resizeBegan", pointerId, x },
-      // A hover move, with no resize, gives nothing and draws nothing.
+      // Only the resize's pointer moves it: a hover, or another pointer, gives nothing
+      // and so captures nothing.
       pointermove: ({ pointerId, clientX: x }) =>
-        s.resize ? { type: "resizeMoved", pointerId, x } : null,
+        s.resize?.pointerId === pointerId
+          ? { type: "resizeMoved", pointerId, x }
+          : null,
       pointerup: ended,
       pointercancel: ended,
       lostpointercapture: ended,
-      keydown: ({ key }) => {
-        const to = keyed[key];
-        return to ? { type: "resized", width: clamp(to(s.width)) } : null;
-      },
+      keydown: ({ key }) => keyed[key] ?? null,
     },
   });
 }
 
+/** Every width, from the pointer and the keys alike, is clamped here. */
+const sized = (s: S, width: number): S => ({ ...s, width: clamp(width) });
+
 function update(s: S, a: Action): S {
   switch (a.type) {
     case "resized":
-      return { ...s, width: a.width };
+      return sized(s, a.width);
+    case "stepped":
+      return sized(s, s.width + a.by);
     case "resizeBegan": {
       const resize = {
         pointerId: a.pointerId,
@@ -111,13 +117,14 @@ function update(s: S, a: Action): S {
   if (resize?.pointerId !== a.pointerId) return s;
   switch (a.type) {
     case "resizeMoved":
-      return { ...s, width: clamp(resize.startWidth + a.x - resize.startX) };
+      return sized(s, resize.startWidth + a.x - resize.startX);
     case "resizeEnded":
       return { ...s, resize: null };
   }
 }
 
-function resizing() {
+// Each action draws at once, or, `later`, at the next `flush`, as a browser's frame does.
+function resizing(later = false) {
   const doc = new FakeDocument();
   const root = doc.createElement("main");
   let state: S = {
@@ -126,10 +133,13 @@ function resizing() {
     tracks: [{ id: "a", title: "Blue in Green", artist: "Miles Davis" }],
   };
   let draws = 0;
+  const queued: (() => void)[] = [];
+  const flush = () => queued.splice(0).forEach((draw) => draw());
   const draw = renderer<Action>(root, doc, (action) => {
     state = update(state, action);
     draws++;
-    draw([tracks(state)]);
+    queued.push(() => draw([tracks(state)]));
+    if (!later) flush();
   });
   draw([tracks(state)]);
   const [list, , handle] = root.all("div");
@@ -139,6 +149,7 @@ function resizing() {
     handle: handle!,
     state: () => state,
     draws: () => draws,
+    flush,
     width: () => list!.style.getPropertyValue("--col-title"),
   };
 }
@@ -206,10 +217,11 @@ Deno.test("a lost capture, or a cancel, ends the drag where it is", () => {
 });
 
 Deno.test("another pointer neither moves nor ends the drag", () => {
-  const { handle, state, width } = resizing();
+  const { doc, handle, state, width } = resizing();
   handle.pointer("pointerdown", { clientX: 500 });
   handle.pointer("pointerdown", { clientX: 100, pointerId: 2 });
   handle.pointer("pointermove", { clientX: 100, pointerId: 2 });
+  assert.equal(doc.pointers.get(2), null, "the second pointer isn't captured");
   handle.pointer("pointerup", { clientX: 100, pointerId: 2 });
   assert.equal(state().resize?.pointerId, 1);
   assert.equal(width(), "200px");
@@ -237,6 +249,20 @@ Deno.test("keys step the width, and Home and End go to min and max", () => {
     false,
     "another key keeps its default",
   );
+});
+
+Deno.test("a held key steps from the state, even before the next draw", () => {
+  const { doc, handle, flush, width } = resizing(true);
+  handle.focus();
+  doc.press("ArrowRight");
+  doc.press("ArrowRight");
+  doc.press("ArrowRight");
+  flush();
+  assert.equal(width(), "230px", "no step is lost");
+  doc.press("End");
+  doc.press("ArrowRight");
+  flush();
+  assert.equal(width(), "400px", "clamped at max");
 });
 
 export function separatorAttrs(): void {

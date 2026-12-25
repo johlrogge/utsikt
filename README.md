@@ -579,6 +579,7 @@ type Action =
   | { type: "resizeBegan"; pointerId: number; x: number }
   | { type: "resizeMoved"; pointerId: number; x: number }
   | { type: "resizeEnded"; pointerId: number }
+  | { type: "stepped"; by: number }
   | { type: "resized"; width: number };
 interface Resize {
   pointerId: number;
@@ -596,12 +597,12 @@ const max = 400;
 const step = 10;
 const clamp = (width: number) => Math.min(max, Math.max(min, width));
 
-/** The width each key gives, from the width now; other keys keep their default. */
-const keyed: Record<string, (width: number) => number> = {
-  ArrowLeft: (width) => width - step,
-  ArrowRight: (width) => width + step,
-  Home: () => min,
-  End: () => max,
+/** What each key does to the width; other keys keep their default. */
+const keyed: Record<string, Action> = {
+  ArrowLeft: { type: "stepped", by: -step },
+  ArrowRight: { type: "stepped", by: step },
+  Home: { type: "resized", width: min },
+  End: { type: "resized", width: max },
 };
 
 const tracks = (s: S): View<Action> =>
@@ -615,9 +616,18 @@ const tracks = (s: S): View<Action> =>
       resizer(s),
       h("span", {}, "Artist"),
     ),
-    h("ul", {}, s.tracks.map((t) =>
-      h("li", { key: t.id }, h("span", {}, t.title), h("span", {}, t.artist))
-    )),
+    h(
+      "ul",
+      {},
+      s.tracks.map((t) =>
+        h(
+          "li",
+          { key: t.id },
+          h("span", {}, t.title),
+          h("span", {}, t.artist),
+        )
+      ),
+    ),
   );
 
 function resizer(s: S): View<Action> {
@@ -639,26 +649,35 @@ function resizer(s: S): View<Action> {
     on: {
       pointerdown: ({ button, pointerId, clientX: x }) =>
         s.resize || button !== 0 ? null : { type: "resizeBegan", pointerId, x },
-      // A hover move, with no resize, gives nothing and draws nothing.
+      // Only the resize's pointer moves it: a hover, or another pointer, gives nothing
+      // and so captures nothing.
       pointermove: ({ pointerId, clientX: x }) =>
-        s.resize ? { type: "resizeMoved", pointerId, x } : null,
+        s.resize?.pointerId === pointerId
+          ? { type: "resizeMoved", pointerId, x }
+          : null,
       pointerup: ended,
       pointercancel: ended,
       lostpointercapture: ended,
-      keydown: ({ key }) => {
-        const to = keyed[key];
-        return to ? { type: "resized", width: clamp(to(s.width)) } : null;
-      },
+      keydown: ({ key }) => keyed[key] ?? null,
     },
   });
 }
 
+/** Every width, from the pointer and the keys alike, is clamped here. */
+const sized = (s: S, width: number): S => ({ ...s, width: clamp(width) });
+
 function update(s: S, a: Action): S {
   switch (a.type) {
     case "resized":
-      return { ...s, width: a.width };
+      return sized(s, a.width);
+    case "stepped":
+      return sized(s, s.width + a.by);
     case "resizeBegan": {
-      const resize = { pointerId: a.pointerId, startX: a.x, startWidth: s.width };
+      const resize = {
+        pointerId: a.pointerId,
+        startX: a.x,
+        startWidth: s.width,
+      };
       return s.resize ? s : { ...s, resize };
     }
   }
@@ -667,7 +686,7 @@ function update(s: S, a: Action): S {
   if (resize?.pointerId !== a.pointerId) return s;
   switch (a.type) {
     case "resizeMoved":
-      return { ...s, width: clamp(resize.startWidth + a.x - resize.startX) };
+      return sized(s, resize.startWidth + a.x - resize.startX);
     case "resizeEnded":
       return { ...s, resize: null };
   }
@@ -678,18 +697,19 @@ function update(s: S, a: Action): S {
 .head, .tracks li { display: grid; grid-template-columns: var(--col-title) 1fr; }
 .head { position: relative; }
 .resizer {
-  position: absolute; top: 0; bottom: 0; left: calc(var(--col-title) - 4px); width: 8px;
+  position: absolute; top: 0; bottom: 0; left: calc(var(--col-title) - 12px); width: 24px;
+  background: linear-gradient(var(--line), var(--line)) center / 2px 100% no-repeat;
   cursor: col-resize; touch-action: none;
 }
 .resizer:focus-visible { outline: 2px solid var(--line); }
 ```
 
 - `aria-valuenow` follows the width because both come from the same state: a move or a key changes `width`, and the next draw writes it to `--col-title` and to `aria-valuenow` together. A screen reader tells the new value as the keys change it.
-- The update clamps every width, from the pointer and from the keys alike, so the column never goes past `min` or `max`, and `aria-valuenow` stays between the two.
-- Left and Right step the width, Home and End go to `min` and `max`; every other key gives `null`, so Tab and the rest keep their default. With `keys: "own"`, the keys that act stop their default, such as Home scrolling the page. A separator with `"aria-orientation": "horizontal"`, between rows, takes Up and Down instead.
+- The update clamps every width, in `sized`, from the pointer and from the keys alike, so the column never goes past `min` or `max`, and `aria-valuenow` stays between the two.
+- The keys give data, not widths: Left and Right a step, `stepped`, that the update adds to the width in the state, and Home and End `min` and `max`. So a held key, whose presses may come before the next draw, loses no step. Every other key gives `null`, so Tab and the rest keep their default. With `keys: "own"`, the keys that act stop their default, such as Home scrolling the page. A separator with `"aria-orientation": "horizontal"`, between rows, takes Up and Down instead.
 - Only a press of the main button resizes, and a second pointer is ignored. `pointerup`, `pointercancel` and a lost capture end the resize where it is.
-- A move without a resize gives `null`, so a hovering mouse draws nothing.
-- `touch-action: none` keeps a touch on the resizer from scrolling the page. The resizer is out of the grid, positioned on the column's edge, so the head's columns line up with the rows'.
+- A move by any pointer but the resize's gives `null`, so a hovering mouse draws nothing, and a second finger that slides over the resizer isn't captured.
+- `touch-action: none` keeps a touch on the resizer from scrolling the page. The resizer is out of the grid, a 24px wide target for a finger centred on the column's edge, with a 2px line drawn in its middle, so the head's columns line up with the rows'.
 
 ## Big lists: keep rows stable
 
