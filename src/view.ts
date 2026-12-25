@@ -75,9 +75,14 @@ interface Tags extends SvgTags {
   pre: Plain;
   blockquote: Plain;
   hr: Plain;
-  ul: Pointing;
+  /** A list that scrolls, such as a long one drawn in part, tells it with `scroll`. */
+  ul: { attrs: unknown; events: Pointer | "scroll" };
   ol: Pointing;
-  li: Row;
+  /** Where the row is in the whole list, when not all of it is drawn. */
+  li: {
+    attrs: Row["attrs"] & { "aria-setsize"?: number; "aria-posinset"?: number };
+    events: Row["events"];
+  };
   dl: Plain;
   dt: Plain;
   dd: Plain;
