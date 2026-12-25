@@ -320,7 +320,12 @@ export type Attrs<T extends Tag, A extends Tagged> =
   & CommonAttrs
   & Tags[T]["attrs"]
   & {
-    on?: { [E in Tags[T]["events"]]?: Handler<A, EventOn<T, E>> };
+    /** A tag that gives no events takes no `on`: an empty map would take any key. */
+    on?:
+      | ([Tags[T]["events"]] extends [never] ? never : {
+        [E in Tags[T]["events"]]?: Handler<A, EventOn<T, E>>;
+      })
+      | undefined;
     /** Puts the element on top of the page, until the view leaves it out. */
     overlay?: (T extends Overlaid ? Overlay<A> : never) | undefined;
     focus?: (T extends Focusable ? Focus : never) | undefined;
