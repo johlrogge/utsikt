@@ -55,6 +55,14 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.18.1
+
+- **Changed:**
+  - `ul` and `ol` give the pointer events, as `div` and `li` do, and so take `capture: "pointer"` too. The swipe recipe's list handlers type-check as written.
+  - The swipe recipe keeps a scroll a scroll: while no row has the touch, a move more than 10px down and more down than across makes it a scroll, and no row takes it after that. One field, `by: { row } | "scroll" | null`, says what has the touch, and `update` decides it, so a draw that comes late can't let a row take a scroll.
+- **Breaks:** `on` with any key on a tag that gives no events, such as `p` or `a`, is a type error, and so is `on: {}`; it compiled before and added the listener (#41). `on: undefined` still compiles.
+- **In your code:** move such a handler to a tag that gives the event. A page that copied the swipe recipe takes the new one.
+
 ### v0.18.0
 
 - **Changed:**
