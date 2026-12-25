@@ -114,6 +114,14 @@ A `gesture`, such as `{ kind: "gesture", close: { type: "dragCancelled" } }` on 
 
 A click on the button that opens a menu comes before the click outside, so closing must be safe to do twice. utsikt hears Esc last, at the document, and doesn't stop it: a listener of the page that must not act on it ignores Esc while its state has an overlay open. The renderer listens on the document only while an overlay is open, so a page that you drop leaves nothing behind; draw it empty first if an overlay may be open. How an overlay looks, and its backdrop, belong to the page's CSS; utsikt draws none.
 
+A modal ignores the page behind it inside the root only. When the root is not the whole page, name the elements outside it that a modal shuts off, by id:
+
+```ts
+renderer(root, document, dispatch, { outside: ["nav", "status"] });
+```
+
+While a `modal` is open, even under a menu or a gesture, the renderer makes them `inert`, for clicks, links, the focus and screen readers, and clears it when the last modal closes. A menu or a gesture alone makes nothing inert. It looks the ids up when a modal opens, and an id with no element in the document then throws, naming it, so that draw puts no focus in the modal; the next draw with a modal open tries again. The renderer is the one owner of `inert` on those elements: no other code sets it on them, and two renderers must not name the same id.
+
 ### Placing a menu
 
 utsikt runs no code on nodes, so it doesn't place a menu. The state knows which element opened it, so the view gives that element a class, and CSS anchor positioning puts the menu next to it:
