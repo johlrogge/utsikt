@@ -274,6 +274,19 @@ h("p", {
 
 An element is observed while its view has the field, so one that is removed, or a page drawn empty, leaves nothing observed. A `shown` that the view drops and puts back is observed anew, so it comes again if the element is in view. A `HostDocument` may give its own `observers`, as `tests/dom.ts` does: there `doc.resize(el, size)`, `doc.show(el)` and `doc.deliver()` play the browser's part, and a newly observed element tells its `size` and `inView` at the next of them.
 
+## Autoscroll
+
+`autoscroll` on the scrolling element, such as a list, scrolls it while the pointer is near its top or bottom, as a drag needs. The view gives it only while the drag lasts:
+
+```ts
+h("ul", {
+  class: "tracks",
+  autoscroll: s.drag ? { edge: 40, scrolled: (by) => ({ type: "scrolled", by }) } : undefined,
+}, rows);
+```
+
+Each frame, with the pointer within `edge` px of the element's top or bottom, it scrolls by up to 20px, linearly more the nearer the edge, and 20px at it or beyond it, only as far as the browser lets it. Only `clientY` counts: a pointer above the list scrolls it whatever its `clientX`, as a browser's own autoscroll does. `scrolled` gets the distance, negative when up, and never 0, so a drop index that depends on the scroll follows while the pointer stands still. The pointer's position comes from the document's `pointermove`, in the capture phase, so a captured pointer counts; there is none until the first move. While an element has the field, the renderer runs one frame loop and that listener; with none, the loop ends at its next frame and the listener goes, so a page drawn empty leaves neither. A `HostDocument` may give its own `frame`, as `tests/dom.ts` does: there `doc.tick()` runs the frames queued so far, `doc.frames` holds them, and a test sets `rect`, `scrollHeight` and `clientHeight`, and `scrollTop` stays between 0 and their difference.
+
 ## Use it in a project
 
 A project has its own copy of utsikt's files, at a tag, and commits it. Run this in the project's git repo. `<utsikt>` is a clone of utsikt that has the tag, and `<dir>` is an existing directory, where `src` and `tests` are made if they are missing:

@@ -38,6 +38,7 @@ export interface Element<A extends Tagged> {
   readonly capture: Capture | undefined;
   readonly keys: Keys | undefined;
   readonly watch: Watch<A> | undefined;
+  readonly autoscroll: Autoscroll<A> | undefined;
   readonly style: Style;
   readonly children: readonly View<A>[];
 }
@@ -225,7 +226,7 @@ interface CommonAttrs {
   "aria-busy"?: AriaState;
   /** For what only adorns, such as a generated cover. */
   "aria-hidden"?: "true";
-  style?: Style;
+  style?: Style | undefined;
   [data: `data-${string}`]: string;
 }
 
@@ -258,6 +259,16 @@ export interface Watch<A extends Tagged> {
    * new node, as for a new key, or `shown` dropped and put back, is observed anew.
    */
   readonly shown?: A;
+}
+
+/**
+ * A scrolling element, such as a list during a drag, that scrolls itself each frame
+ * while the pointer is within `edge` px of its top or bottom, faster the nearer.
+ */
+export interface Autoscroll<A extends Tagged> {
+  readonly edge: number;
+  /** How far it scrolled in a frame, in px, up when negative; never 0. */
+  readonly scrolled: (by: number) => A | null;
 }
 
 /** The tags that can take the focus when created. */
@@ -303,11 +314,12 @@ export type Attrs<T extends Tag, A extends Tagged> =
   & {
     on?: { [E in Tags[T]["events"]]?: Handler<A, EventOn<T, E>> };
     /** Puts the element on top of the page, until the view leaves it out. */
-    overlay?: T extends Overlaid ? Overlay<A> : never;
-    focus?: T extends Focusable ? Focus : never;
-    capture?: T extends Capturing ? Capture : never;
-    keys?: T extends Keyed ? Keys : never;
-    watch?: Watch<A>;
+    overlay?: (T extends Overlaid ? Overlay<A> : never) | undefined;
+    focus?: (T extends Focusable ? Focus : never) | undefined;
+    capture?: (T extends Capturing ? Capture : never) | undefined;
+    keys?: (T extends Keyed ? Keys : never) | undefined;
+    watch?: Watch<A> | undefined;
+    autoscroll?: Autoscroll<A> | undefined;
   };
 
 type Child<A extends Tagged> = View<A> | readonly View<A>[] | null;
@@ -322,7 +334,18 @@ export type H<A extends Tagged> = <T extends Tag>(
 export function viewsOf<A extends Tagged>(): H<A> {
   return (
     tag,
-    { key, on, overlay, focus, capture, keys, watch, style, ...attrs },
+    {
+      key,
+      on,
+      overlay,
+      focus,
+      capture,
+      keys,
+      watch,
+      autoscroll,
+      style,
+      ...attrs
+    },
     ...children
   ) => ({
     tag,
@@ -334,6 +357,7 @@ export function viewsOf<A extends Tagged>(): H<A> {
     capture: capture as Capture | undefined,
     keys: keys as Keys | undefined,
     watch,
+    autoscroll,
     style: style ?? {},
     children: children.flat().filter((child) => child !== null),
   });
