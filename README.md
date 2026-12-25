@@ -183,7 +183,7 @@ h(
 
 An attribute that is on or off takes two words, never `true` and `false`: its own name for on, and a word for off. `disabled` is `"disabled"` or `"enabled"`, `readonly` is `"readonly"` or `"editable"`, `required` is `"required"` or `"optional"`, `multiple` is `"multiple"` or `"single"`, and `open` on `details` is `"open"` or `"closed"`.
 
-A field or a button that the view marks with `focus: "on-create"` takes the focus when a draw creates it, and with `"select-on-create"` its text is selected too, as for a "Restore as…" field that opens with the old name in it. A draw that keeps it leaves the focus alone, and if one draw creates several, the last one has it. Text fields give `blur` when the focus leaves them, which may be during a draw that moves the focus; a field that a draw removes gives none in `tests/dom.ts`, while a browser may give one in the middle of the draw, so a host should draw after `dispatch` returns, as `start()` does, not inside it. Each draw moves the focus at most once: to a created element, else to a new overlay's first one, else back after a removal.
+A field or a button that the view marks with `focus: "on-create"` takes the focus when a draw creates it, and with `"select-on-create"` its text is selected too, as for a "Restore as…" field that opens with the old name in it. It takes the focus without the browser's scroll, with `preventScroll`, and is then scrolled into view to the nearest edge, so a field already in view stays where it is. A draw that keeps it leaves the focus alone, and if one draw creates several, the last one has it. One behind an open modal doesn't take the focus. Text fields give `blur` when the focus leaves them, which may be during a draw that moves the focus; a field that a draw removes gives none in `tests/dom.ts`, while a browser may give one in the middle of the draw, so a host should draw after `dispatch` returns, as `start()` does, not inside it. Each draw moves the focus at most once: to the last element in document order that asks for it, with `on-create` or with a new token (see [Focus from the state](#focus-from-state)), never one behind an open modal; else to a new overlay's first one; else back after a removal. An element that can't have the focus, such as a `div` without `tabindex`, is skipped, and the next rule applies.
 
 A file field has no `value`, since browsers throw on writing one. To clear its choice after a save, change its `key`, here a count of uploads in the state: the field is made anew.
 
@@ -302,6 +302,59 @@ Only a touch swipes. A mouse gives nothing, so it neither captures nor draws, ex
 ## Keys a row owns
 
 A row's keys are owned as its pointer is. With `keys: "own"` on a `div`, `li`, `input` or `textarea`, a `keydown` whose handler gives an action stops the key's default, before the action: a track row with `tabindex: "0"` plays on Space and Enter, and the page does not scroll. One that gives `null` keeps it: Alt+Up on the first row moves nothing, and the browser does what it does. Without `keys`, every key keeps its default.
+
+## Focus from the state
+
+With `focus: { when: token }` on an `input`, `textarea`, `button`, `div` or `li`, a draw that keeps the element and finds the token changed since the draw before gives it the focus, and scrolls it into view to the nearest edge, as `on-create` does. A draw that creates it doesn't: the token it starts with asks for nothing, so a row drawn anew never takes the focus back. The same token on later draws asks for nothing either, so a click elsewhere stays where it went. The token is a string or a number from the state, such as a count of the times the page asked.
+
+A list's keys, Up and Down, `j` and `k`, Home and End, move the focus between rows that way. The rows have a roving tabindex, `"0"` on the current one and `"-1"` on the others, and own their keys, so the page doesn't scroll as well. The `keydown` names the row it came from, so a step is from the row that had the focus, and `update` counts the steps:
+
+```ts
+type Action = { type: "step"; from: string; by: number | "first" | "last" };
+type State = {
+  rows: readonly { key: string; title: string }[];
+  current: string;
+  asked: number;
+};
+
+const by = (e: KeyboardEvent): Action["by"] | null =>
+  e.key === "ArrowDown" || e.key === "j"
+    ? 1
+    : e.key === "ArrowUp" || e.key === "k"
+    ? -1
+    : e.key === "Home"
+    ? "first"
+    : e.key === "End"
+    ? "last"
+    : null;
+
+const list = (s: State) =>
+  h("ul", {}, s.rows.map((row) =>
+    h("li", {
+      key: row.key,
+      tabindex: row.key === s.current ? "0" : "-1",
+      keys: "own",
+      on: {
+        keydown: (e) => {
+          const step = by(e);
+          return step === null ? null : { type: "step", from: row.key, by: step };
+        },
+      },
+      ...(row.key === s.current ? { focus: { when: s.asked } } : {}),
+    }, row.title)
+  ));
+
+function update(s: State, a: Action): State {
+  const at = s.rows.findIndex((row) => row.key === a.from);
+  const last = s.rows.length - 1;
+  const to = a.by === "first" ? 0
+    : a.by === "last" ? last
+    : Math.max(0, Math.min(last, at + a.by));
+  return { ...s, current: s.rows[to]!.key, asked: s.asked + 1 };
+}
+```
+
+A step past the end still counts, so the row is scrolled into view again. The state names the row, and the view gives the token to it alone, so nothing names a row that is gone. `tests/focus_test.ts` runs this list.
 
 ## Size and visibility
 
