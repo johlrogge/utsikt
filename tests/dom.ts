@@ -200,10 +200,15 @@ export class FakeElement extends FakeNode implements HostElement {
     if (!this.connected) {
       throw new Error("InvalidStateError: not in the document");
     }
-    if (!this.doc.pointers.has(pointerId)) {
-      throw new Error(`NotFoundError: pointer ${pointerId} is not down`);
+    // As in a browser, a pointer that isn't pressed, such as a hovering mouse, isn't
+    // captured, and the element that held it gets lostpointercapture.
+    const { pointers } = this.doc;
+    if (!pointers.has(pointerId)) return;
+    const held = pointers.get(pointerId);
+    pointers.set(pointerId, this);
+    if (held && held !== this) {
+      this.doc.dispatch(held, "lostpointercapture", { pointerId });
     }
-    this.doc.pointers.set(pointerId, this);
   }
 
   /**
@@ -212,18 +217,23 @@ export class FakeElement extends FakeNode implements HostElement {
    * that captured it, and that element gets `lostpointercapture` when it is up.
    */
   pointer(type: PointerType, init: PointerInit = {}): FakeEvent {
+    const { pointers } = this.doc;
+    const id = init.pointerId ?? 1;
+    if (type === "pointerdown") {
+      pointers.set(id, init.pointerType === "touch" ? this : null);
+    }
+    // The buttons pressed: 1 from the down to the up, 0 for a hovering move.
+    const pressed = pointers.has(id) &&
+      (type === "pointerdown" || type === "pointermove");
     const props = {
       clientX: 0,
       clientY: 0,
       pointerId: 1,
       pointerType: "mouse",
       button: 0,
+      buttons: pressed ? 1 : 0,
       ...init,
     };
-    const { pointers } = this.doc;
-    const id = props.pointerId;
-    const touch = props.pointerType === "touch";
-    if (type === "pointerdown") pointers.set(id, touch ? this : null);
     const event = this.doc.dispatch(pointers.get(id) ?? this, type, props);
     if (type === "pointerup" || type === "pointercancel") {
       const lost = pointers.get(id);
@@ -331,7 +341,7 @@ export type PointerType = `pointer${"down" | "move" | "up" | "cancel"}`;
 export type PointerInit = Partial<
   Pick<
     PointerEvent,
-    "clientX" | "clientY" | "pointerId" | "pointerType" | "button"
+    "clientX" | "clientY" | "pointerId" | "pointerType" | "button" | "buttons"
   >
 >;
 

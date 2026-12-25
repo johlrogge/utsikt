@@ -240,12 +240,58 @@ Deno.test("a capture that throws still gives the action, and the error", () => {
   const { root, actions, render } = setup();
   render([h("li", { capture: "pointer", on: { pointerdown: began("li") } })]);
   const [li] = root.all("li");
-  // A pointer that is not down can't be captured.
+  // An element out of the document can't capture.
+  root.removeChild(li!);
   assert.throws(
-    () => li!.fire("pointerdown", { pointerId: 99 }),
-    /NotFoundError/,
+    () => li!.fire("pointerdown", { pointerId: 1, buttons: 1 }),
+    /InvalidStateError/,
   );
   assert.deepEqual(actions, [began("li")]);
+});
+
+Deno.test("a hovering pointer's move that acts captures nothing", () => {
+  const { root, actions, render } = setup();
+  render([h("li", { capture: "pointer", on: { pointermove: began("li") } })]);
+  const [li] = root.all("li");
+  const captures: number[] = [];
+  const capture = li!.setPointerCapture.bind(li);
+  li!.setPointerCapture = (id) => (captures.push(id), capture(id));
+  li!.pointer("pointermove");
+  li!.pointer("pointermove", { pointerType: "pen", pointerId: 2 });
+  assert.deepEqual(actions, [began("li"), began("li")]);
+  assert.deepEqual(captures, [], "not asked");
+  li!.setPointerCapture(3);
+  assert.equal(
+    li!.captured,
+    null,
+    "as in a browser, no pointer down, no capture",
+  );
+});
+
+Deno.test("a capture taken from another element gives it lostpointercapture", () => {
+  const { root, actions, render } = setup();
+  const lost = { type: "swipeDropped", pointerId: 1 } as const;
+  render([h("li", {
+    capture: "pointer",
+    on: {
+      pointermove: ({ clientX: x }) =>
+        x < -10 ? { type: "swipeMoved", pointerId: 1, x } : null,
+      lostpointercapture: lost,
+    },
+  }, h("button", { type: "button" }))]);
+  const [li] = root.all("li");
+  const [button] = root.all("button");
+  const targets: unknown[] = [];
+  root.addEventListener("lostpointercapture", (e) => targets.push(e.target));
+  button!.pointer("pointerdown", { pointerType: "touch" });
+  button!.pointer("pointermove", { clientX: -20, pointerType: "touch" });
+  assert.deepEqual(targets, [button], "the button's, bubbling");
+  assert.deepEqual(actions, [lost, {
+    type: "swipeMoved",
+    pointerId: 1,
+    x: -20,
+  }]);
+  assert.equal(li!.captured, 1);
 });
 
 Deno.test("an element behind a modal neither acts nor captures", () => {

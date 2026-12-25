@@ -277,7 +277,8 @@ type Focusable = "input" | "textarea" | "button";
 /**
  * The first `pointerdown` or `pointermove` that gives an action captures the pointer
  * on the element, so that its moves come to it even outside it, until the pointer is
- * up. One that gives `null` leaves the pointer where it is.
+ * up. One that gives `null`, or a move that presses nothing, leaves the pointer where it
+ * is.
  */
 export type Capture = "pointer";
 

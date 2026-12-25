@@ -516,9 +516,11 @@ export function renderer<A extends Tagged>(
   // even when the action takes the node away, and the key, whose default is stopped.
   function claim(mounted: MountedElement<A>, type: string, event: Event): void {
     const { node, capture } = mounted;
-    const { pointerId } = event as PointerEvent;
+    const { pointerId, buttons } = event as PointerEvent;
+    // A hovering pointer, pressing nothing, is not captured.
     const gesture = type === "pointerdown" || type === "pointermove";
-    if (gesture && capture && !node.hasPointerCapture(pointerId)) {
+    const pressed = gesture && buttons !== 0;
+    if (pressed && capture && !node.hasPointerCapture(pointerId)) {
       node.setPointerCapture(pointerId);
     }
     if (type === "keydown" && mounted.keys === "own") event.preventDefault();
