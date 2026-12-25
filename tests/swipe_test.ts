@@ -9,7 +9,8 @@ type Action =
   | { type: "swipeMoved"; id: string; pointerId: number; x: number }
   | { type: "swipeEnded"; pointerId: number; width: number }
   | { type: "swipeDropped"; pointerId: number }
-  | { type: "opened"; id: string };
+  | { type: "opened"; id: string }
+  | { type: "removed"; id: string };
 const h = viewsOf<Action>();
 
 // The swipe of README.md, with its state and update.
@@ -73,6 +74,12 @@ const track = (s: S, t: Track): View<Action> =>
 function update(s: S, a: Action): S {
   if (a.type === "opened") return s.swiped ? s : { ...s, open: a.id };
   if (a.type === "pressed") return { ...s, swiped: false };
+  // A row that goes takes its swipe: the browser tells the document, not the row, that
+  // the capture went with it.
+  if (a.type === "removed") {
+    const tracks = s.tracks.filter((t) => t.id !== a.id);
+    return { ...s, tracks, swipe: s.swipe?.id === a.id ? null : s.swipe };
+  }
   if (a.type === "touched") {
     const swipe = { id: null, pointerId: a.pointerId, startX: a.x, dx: 0 };
     return s.swipe ? s : { ...s, swiped: false, swipe };
@@ -95,7 +102,8 @@ function update(s: S, a: Action): S {
   }
 }
 
-function swiping() {
+// With `later`, the draws wait for `flush`, as a browser's wait for the next frame.
+function swiping(later = false) {
   const doc = new FakeDocument();
   const root = doc.createElement("main");
   let state: S = {
@@ -104,10 +112,14 @@ function swiping() {
     swiped: false,
     open: null,
   };
-  const draw = renderer<Action>(root, doc, (action) => {
+  const queued: (() => void)[] = [];
+  const flush = () => queued.splice(0).forEach((draw) => draw());
+  const dispatch = (action: Action) => {
     state = update(state, action);
-    draw([list(state)]);
-  });
+    queued.push(() => draw([list(state)]));
+    if (!later) flush();
+  };
+  const draw = renderer<Action>(root, doc, dispatch);
   draw([list(state)]);
   root.all("ul")[0]!.rect = { x: 0, y: 0, width: 300, height: 80 };
   const row = (id: string) =>
@@ -119,7 +131,7 @@ function swiping() {
     clientX: number,
     pointerId = 1,
   ) => at.pointer(type, { clientX, pointerId, pointerType: "touch" });
-  return { root, row, button, touch, state: () => state };
+  return { root, row, button, touch, dispatch, flush, state: () => state };
 }
 
 Deno.test("a swipe follows the finger, removes the row past a third, or snaps back", () => {
@@ -149,6 +161,11 @@ Deno.test("a swipe starts on the row's button, and a tap on it opens", () => {
   assert.deepEqual([a.captured, play.captured], [null, 1], "not yet a swipe");
   touch(play, "pointermove", 200);
   assert.deepEqual([a.captured, play.captured], [1, null], "the row took it");
+  assert.equal(
+    state().swipe?.id,
+    "a",
+    "the button's lost capture drops nothing",
+  );
   assert.equal(a.style.getPropertyValue("--swipe-dx"), "-50px");
   touch(play, "pointerup", 200);
   play.click();
@@ -173,6 +190,38 @@ Deno.test("a cancelled swipe is dropped, and a press away from the rows ends", (
   touch(ul!, "pointerdown", 250);
   touch(ul!, "pointerup", 250);
   assert.equal(state().swipe, null);
+  touch(a, "pointerdown", 250);
+  touch(a, "pointermove", 120);
+  touch(a, "pointerup", 120);
+  assert.deepEqual(root.all("li").map((li) => li.text), ["B"], "swipes again");
+});
+
+Deno.test("a row removed during its swipe takes the swipe, and the next one works", () => {
+  const { root, row, button, touch, dispatch, state } = swiping();
+  touch(button("a"), "pointerdown", 250);
+  touch(button("a"), "pointermove", 200);
+  assert.equal(row("a").captured, 1);
+  dispatch({ type: "removed", id: "a" });
+  assert.equal(state().swipe, null);
+  const b = row("b");
+  touch(b, "pointerdown", 250, 2);
+  touch(b, "pointermove", 120, 2);
+  touch(b, "pointerup", 120, 2);
+  assert.deepEqual(root.all("li"), []);
+});
+
+Deno.test("a move before the press is drawn gives null, and captures nothing", () => {
+  const { row, button, touch, flush, state } = swiping(true);
+  const [a, play] = [row("a"), button("a")];
+  touch(play, "pointerdown", 250);
+  touch(play, "pointermove", 200);
+  assert.deepEqual([a.captured, play.captured], [null, 1]);
+  assert.equal(state().swipe?.id, null);
+  flush();
+  touch(play, "pointermove", 190);
+  assert.equal(a.captured, 1, "the next move, drawn after the press, takes it");
+  flush();
+  assert.equal(a.style.getPropertyValue("--swipe-dx"), "-60px");
 });
 
 Deno.test("a mouse doesn't swipe, and its click after a swipe opens", () => {

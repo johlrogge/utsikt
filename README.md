@@ -246,6 +246,12 @@ const track = (s: S, t: Track): View<Action> =>
 function update(s: S, a: Action): S {
   if (a.type === "opened") return s.swiped ? s : { ...s, open: a.id };
   if (a.type === "pressed") return { ...s, swiped: false };
+  // A row that goes takes its swipe: the browser tells the document, not the row, that
+  // the capture went with it.
+  if (a.type === "removed") {
+    const tracks = s.tracks.filter((t) => t.id !== a.id);
+    return { ...s, tracks, swipe: s.swipe?.id === a.id ? null : s.swipe };
+  }
   if (a.type === "touched") {
     const swipe = { id: null, pointerId: a.pointerId, startX: a.x, dx: 0 };
     return s.swipe ? s : { ...s, swiped: false, swipe };
@@ -273,7 +279,7 @@ function update(s: S, a: Action): S {
 .track { touch-action: pan-y; translate: var(--swipe-dx) 0; }
 ```
 
-Only a touch swipes. A mouse gives nothing, so it neither captures nor draws, except a press after a swipe, which ends `swiped` so that its click opens. A second finger is ignored until the first is up. A move carries where the finger is, not how far it went, so a move that comes before the draw loses nothing, and one that comes before the draw of the press gives `null` and captures nothing, until the next one. Past a third of the list's width, the end removes the row; short of it, the row snaps back. `touch-action: pan-y` leaves a vertical move to the browser, which scrolls and gives `pointercancel`, and that drops the swipe. The browser may still give a click after a swipe, and the state ignores it until the next `pointerdown`; a tap that drifts by 10px or less captures nothing, so its click opens.
+Only a touch swipes. A mouse gives nothing, so it neither captures nor draws, except a press after a swipe, which ends `swiped` so that its click opens. A second finger is ignored until the first is up. A move carries where the finger is, not how far it went, so a move that comes before the draw loses nothing, and one that comes before the draw of the press gives `null` and captures nothing, until the next one. Past a third of the list's width, the end removes the row; short of it, the row snaps back. When the row takes the finger, the button's `lostpointercapture` bubbles to the row and the list, which don't listen for it, so the swipe goes on. A row removed during its swipe, by a `removed` from elsewhere, takes the swipe with it, or no later touch could start one. `touch-action: pan-y` leaves a vertical move to the browser, which scrolls and gives `pointercancel`, and that drops the swipe. The browser may still give a click after a swipe, and the state ignores it until the next `pointerdown`; a tap that drifts by 10px or less captures nothing, so its click opens.
 
 ## Keys a row owns
 
