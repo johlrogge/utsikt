@@ -55,6 +55,15 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.20.0
+
+- **Changed:** `memo(tag, key, template, data)` (#33). It is matched among its siblings by tag and key, as a plain element with that key; when `template` and `data` are the same references as at the last draw, the draw skips its whole subtree, and otherwise it draws `template(data)` as usual. See "Big lists: keep rows stable" in `README.md`: keep row objects stable between draws, and hoist the template. `just bench` times a redraw of 60, 1,000 and 10,000 rows, plain and with `memo`.
+- **Breaks:**
+  - `h()` carries its tag in its type, `Element<A, T>`. A variable or array inferred from one tag no longer takes another: `let v = h("li", {}); v = h("div", {})` is a type error. Annotate it `View<A>` or `Element<A>`.
+  - A `memo` template must return an element of the memo's tag, so annotate it `Element<A, "li">` or leave it inferred, not `View<A>`.
+  - `tests/dom.ts`: `doc.touches` counts attribute reads and writes and child inserts and removes; sibling and parent lookups are faster, with the same behaviour.
+- **In your code:** a big list can wrap each row's content in `memo`. An overlay on a template's own root doesn't give it a new node, so put a menu or modal on an element inside the row.
+
 ### v0.19.0
 
 - **Changed:** focus driven by state (#46). `focus: { when: token }` on `input`, `textarea`, `button`, `div` and `li`: a draw that keeps the element and finds its token changed gives it the focus, with `preventScroll`, and scrolls it into view with `block: "nearest"`. A new element doesn't ask. The last element that asks, in document order, wins, never one behind an open modal; one that can't take the focus is skipped. See "Focus from the state" in `README.md`, with a list-keys recipe.

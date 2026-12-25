@@ -25,6 +25,7 @@
       "src",
       "tests",
       "site",
+      "bench",
       "deno.json"
     ]
   },

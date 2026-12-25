@@ -2,13 +2,17 @@
 default:
     @just --list
 
-# Type check everything, tests and site included
+# Type check everything, tests, site and bench included
 check:
-    deno check src tests site
+    deno check src tests site bench
 
 # Run the tests
 test:
     deno test --quiet
+
+# Time a redraw of big lists, plain rows against memo rows, on the fake DOM
+bench:
+    deno bench --quiet bench
 
 # Formatting and lint
 lint:

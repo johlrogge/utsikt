@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 ---
 
 # Big lists: skip a subtree whose template and data are unchanged
@@ -20,3 +20,5 @@ Decided by the operator (question 787): measure first, equality by reference, an
 
 - Waits until MDMA has written Up next as view functions and measured a draw at its real row count; built only if that is too slow.
 - Then `memo(tag, key, template, data)` skips the subtree when `template` and `data` are the same references as at the last draw, and the README says that a page keeps its row objects stable between draws.
+
+Decided by the operator (question 1060): build it now, with a bench (`just bench`) in memory, without waiting for MDMA's numbers.
