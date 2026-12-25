@@ -55,6 +55,20 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.17.0
+
+- **Changed:** drag to reorder, for MDMA's track lists. See "Drag to reorder" in `README.md`: a recipe with no code of its own, on three new pieces.
+  - The overlay kind `"gesture"`, drawn on the element of a gesture while it lasts: Esc gives its `close`; it takes no focus, keeps its node, doesn't close on a click outside and traps no Tab. Tab in a modal stays in the modal under a gesture or a menu.
+  - `autoscroll: { edge, scrolled }` on the scrolling element while a drag lasts: near its top or bottom edge utsikt scrolls it each frame and gives `scrolled` with the distance.
+  - An `li` can be an overlay.
+  - Every field that isn't an attribute (`overlay`, `focus`, `capture`, `keys`, `watch`, `autoscroll`, `style`) takes an explicit `undefined`, so a view can write `autoscroll: s.drag ? { … } : undefined`.
+- **Breaks:**
+  - A test that compares what `h` gives with `deepEqual` needs `autoscroll: undefined` in each element.
+  - A project's own `HostElement` needs `getBoundingClientRect()` and `scrollTop`; its own `HostDocument` may give `frame`, else the renderer uses `requestAnimationFrame` on first use.
+  - `keyed(event, top)` from `overlay.ts` is now `keyed(event, overlays)`, with the whole stack.
+  - `tests/dom.ts`: `scrollTop` clamps to `scrollHeight - clientHeight`; the document has `frame`, `frames` and `tick()`; `pointer()` takes `button`.
+- **In your code:** nothing else to change.
+
 ### v0.16.0
 
 - **Changed:** `keys: "own"` on `div`, `li`, `input` and `textarea`: a `keydown` whose handler gives an action stops the key's default, before the action; one that gives `null` keeps it. Without the field nothing changes. See "Keys a row owns" in `README.md`.
