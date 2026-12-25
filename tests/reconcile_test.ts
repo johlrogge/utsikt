@@ -773,8 +773,11 @@ export function typedPerTag(): void {
   h("p", { on: { click: { type: "pressed", id: 1 } } });
   // @ts-expect-error a link gives no events either
   h("a", { href: "/", on: { click: () => null } });
-  // A tag that gives no events can still leave `on` out.
+  // A tag that gives no events can still leave `on` out, or give it as undefined.
   h("p", {});
+  h("p", { on: undefined });
+  // @ts-expect-error nor an empty one
+  h("p", { on: {} });
   // A list hears a gesture's pointer events, but no click.
   h("ul", { on: { pointerdown: { type: "pressed", id: 1 } } });
   // @ts-expect-error a list gives no click
