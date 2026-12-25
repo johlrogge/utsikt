@@ -35,6 +35,7 @@
     "./site/view.js": "./src/view.ts"
   },
   "exclude": [
-    "site/dist"
+    "site/dist",
+    ".claude"
   ]
 }

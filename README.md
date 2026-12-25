@@ -83,7 +83,7 @@ If `update` or `page` throws, the page keeps its last good state and screen, and
 
 ## Dialogs and menus
 
-The page's state says what is open, and the view marks the element with `overlay`, on a `div` or a `section`, with the action that closes it:
+The page's state says what is open, and the view marks the element with `overlay`, on a `div`, a `section` or an `li`, with the action that closes it:
 
 ```ts
 s.confirming
@@ -109,6 +109,8 @@ When the view has it, utsikt:
 - in a `modal`, keeps Tab and Shift+Tab inside, and ignores the events of the page behind it;
 - in a `menu`, gives `close` on a click outside it: right after the action of the element clicked, or at once when it has none, so a page that stops the click, as a drag handle may, doesn't keep the menu open;
 - when the view leaves it out, gives the focus back to the element that had it when it opened, if the focus was inside.
+
+A `gesture`, such as `{ kind: "gesture", close: { type: "dragCancelled" } }` on the row being dragged while the drag lasts, only gives its `close` on Esc when it is the top overlay: it keeps its node, so a captured pointer stays captured, moves no focus, keeps no Tab inside and doesn't close on a click outside.
 
 A click on the button that opens a menu comes before the click outside, so closing must be safe to do twice. utsikt hears Esc last, at the document, and doesn't stop it: a listener of the page that must not act on it ignores Esc while its state has an overlay open. The renderer listens on the document only while an overlay is open, so a page that you drop leaves nothing behind; draw it empty first if an overlay may be open. How an overlay looks, and its backdrop, belong to the page's CSS; utsikt draws none.
 
@@ -271,6 +273,199 @@ h("p", {
 ```
 
 An element is observed while its view has the field, so one that is removed, or a page drawn empty, leaves nothing observed. A `shown` that the view drops and puts back is observed anew, so it comes again if the element is in view. A `HostDocument` may give its own `observers`, as `tests/dom.ts` does: there `doc.resize(el, size)`, `doc.show(el)` and `doc.deliver()` play the browser's part, and a newly observed element tells its `size` and `inView` at the next of them.
+
+## Autoscroll
+
+`autoscroll` on the scrolling element, such as a list, scrolls it while the pointer is near its top or bottom, as a drag needs. The view gives it only while the drag lasts:
+
+```ts
+h("ul", {
+  class: "tracks",
+  autoscroll: s.drag ? { edge: 40, scrolled: (by) => ({ type: "scrolled", by }) } : undefined,
+}, rows);
+```
+
+Each frame, with the pointer within `edge` px of the element's top or bottom, it scrolls by up to 20px, linearly more the nearer the edge, and 20px at it or beyond it, only as far as the browser lets it. Only `clientY` counts: a pointer above the list scrolls it whatever its `clientX`, as a browser's own autoscroll does. `scrolled` gets the distance, negative when up, and never 0, so a drop index that depends on the scroll follows while the pointer stands still. The pointer's position comes from the document's `pointermove`, in the capture phase, so a captured pointer counts; there is none until the first move. While an element has the field, the renderer runs one frame loop and that listener; with none, the loop ends at its next frame and the listener goes, so a page drawn empty leaves neither. A `HostDocument` may give its own `frame`, as `tests/dom.ts` does: there `doc.tick()` runs the frames queued so far, `doc.frames` holds them, and a test sets `rect`, `scrollHeight` and `clientHeight`, and `scrollTop` stays between 0 and their difference.
+
+## Drag to reorder
+
+A drag is state too, and needs nothing more than the parts above: [the pointer](#swipe-to-remove) for the handle, [`watch`](#size-and-visibility) for the rows' heights, [`autoscroll`](#autoscroll) for the list, and a [`gesture`](#dialogs-and-menus) for Esc. The handle's `pointerdown` captures the pointer and records which row is dragged and from where; the dragged row's handle hears the rest. Each row tells its height, so rows of different heights, such as a title that wraps, work:
+
+```ts
+type Action =
+  | { type: "rowResized"; id: string; height: number }
+  | { type: "removed"; id: string }
+  | { type: "pressed" }
+  | { type: "opened"; id: string }
+  | { type: "dragBegan"; id: string; pointerId: number; y: number }
+  | { type: "dragMoved"; pointerId: number; y: number }
+  | { type: "dragEnded"; pointerId: number; y: number }
+  | { type: "dragDropped"; pointerId: number }
+  | { type: "dragCancelled" }
+  | { type: "dragScrolled"; by: number };
+type Row = { id: string; title: string };
+interface Drag {
+  id: string;
+  pointerId: number;
+  startY: number;
+  y: number;
+  scroll: number;
+}
+interface S {
+  rows: Row[];
+  heights: Record<string, number>;
+  drag: Drag | null;
+  dragged: boolean;
+  open: string | null;
+}
+
+const list = (s: S): View<Action> => {
+  const to = s.drag ? dropIndex(s, s.drag) : -1;
+  return h("ul", {
+    class: "rows",
+    autoscroll: s.drag
+      ? { edge: 40, scrolled: (by) => ({ type: "dragScrolled", by }) }
+      : undefined,
+  }, s.rows.map((r, i) => row(s, r, i === to)));
+};
+
+function row(s: S, r: Row, drop: boolean): View<Action> {
+  const dragged = r.id === s.drag?.id;
+  return h(
+    "li",
+    {
+      key: r.id,
+      class: ["row", dragged && "dragged", drop && "drop"].filter(Boolean).join(
+        " ",
+      ),
+      overlay: dragged
+        ? { kind: "gesture", close: { type: "dragCancelled" } }
+        : undefined,
+      watch: {
+        resized: ({ height }) => ({ type: "rowResized", id: r.id, height }),
+      },
+      on: {
+        pointerdown: () => s.dragged ? { type: "pressed" } : null,
+        click: { type: "opened", id: r.id },
+      },
+    },
+    h("span", {
+      class: "handle",
+      "aria-hidden": "true",
+      capture: "pointer",
+      on: {
+        pointerdown: ({ button, pointerId, clientY: y }) =>
+          s.drag || button !== 0
+            ? null
+            : { type: "dragBegan", id: r.id, pointerId, y },
+        // Only the dragged row's handle hears the rest, as the pointer is captured there.
+        ...dragged
+          ? {
+            pointermove: ({ pointerId, clientY: y }) => ({
+              type: "dragMoved",
+              pointerId,
+              y,
+            }),
+            pointerup: ({ pointerId, clientY: y }) => ({
+              type: "dragEnded",
+              pointerId,
+              y,
+            }),
+            pointercancel: ({ pointerId }) => ({
+              type: "dragDropped",
+              pointerId,
+            }),
+            lostpointercapture: ({ pointerId }) => ({
+              type: "dragDropped",
+              pointerId,
+            }),
+          }
+          : {},
+      },
+    }, "⠿"),
+    r.title,
+  );
+}
+
+/** Where the dragged row lands: after each other row whose middle its own passed. */
+function dropIndex(s: S, drag: Drag): number {
+  const from = s.rows.findIndex((r) => r.id === drag.id);
+  const heights = s.rows.map((r) => s.heights[r.id] ?? 0);
+  const mids = heights.map((height, i) =>
+    heights.slice(0, i).reduce((a, b) => a + b, 0) + height / 2
+  );
+  const mid = mids[from]! + drag.y - drag.startY + drag.scroll;
+  return mids.filter((m, i) => i !== from && m < mid).length;
+}
+
+/** The rows changed: heights only for those left, and a drag whose row went ends. */
+function withRows(s: S, rows: Row[]): S {
+  const left = (id: string) => rows.some((r) => r.id === id);
+  const heights = Object.fromEntries(
+    Object.entries(s.heights).filter(([id]) => left(id)),
+  );
+  const next = { ...s, rows, heights };
+  return s.drag && !left(s.drag.id) ? ended(next) : next;
+}
+
+// The browser may still give a click, and the state ignores it until the next press.
+const ended = (s: S): S => ({ ...s, drag: null, dragged: true });
+
+function update(s: S, a: Action): S {
+  switch (a.type) {
+    case "rowResized":
+      return { ...s, heights: { ...s.heights, [a.id]: a.height } };
+    case "removed":
+      return withRows(s, s.rows.filter((r) => r.id !== a.id));
+    case "pressed":
+      return { ...s, dragged: false };
+    case "opened":
+      return s.dragged ? s : { ...s, open: a.id };
+    case "dragBegan": {
+      const { id, pointerId, y } = a;
+      const drag = { id, pointerId, startY: y, y, scroll: 0 };
+      return s.drag ? s : { ...s, drag, dragged: false };
+    }
+    case "dragScrolled": {
+      const { drag } = s;
+      return drag ? { ...s, drag: { ...drag, scroll: drag.scroll + a.by } } : s;
+    }
+    case "dragCancelled":
+      return ended(s);
+  }
+  // Only the pointer that began the drag moves, drops or ends it.
+  const { drag } = s;
+  if (drag?.pointerId !== a.pointerId) return s;
+  switch (a.type) {
+    case "dragMoved":
+      return { ...s, drag: { ...drag, y: a.y } };
+    case "dragEnded": {
+      const rows = s.rows.filter((r) => r.id !== drag.id);
+      const moved = s.rows.filter((r) => r.id === drag.id);
+      rows.splice(dropIndex(s, { ...drag, y: a.y }), 0, ...moved);
+      return ended(withRows(s, rows));
+    }
+    case "dragDropped":
+      return ended(s);
+  }
+}
+```
+
+```css
+.handle { display: inline-block; touch-action: none; user-select: none; cursor: grab; }
+.drop { box-shadow: 0 -2px 0 var(--line); }
+.dragged ~ .drop { box-shadow: 0 2px 0 var(--line); }
+.dragged.drop { box-shadow: none; }
+```
+
+The drop index is worked out, never stored: the dragged row's middle moves by how far the pointer went plus how far the list scrolled during the drag, and the row lands after every other row whose middle it passed. So the drop line follows the pointer, and the scroll while the pointer stands still. The row at the drop index has `drop`: a line above it when the dragged row comes from below, below it when from above, and none on the dragged row itself.
+
+- Rows move only on `pointerup`, since moving a node releases its pointer's capture.
+- Esc, through the `gesture` on the dragged row, `pointercancel` and a lost capture end the drag without a reorder. So does a change of rows that takes the dragged one away; the heights of rows that are gone go too.
+- Only a press of the main button drags, and a second pointer is ignored: the handles give `null` while a drag lasts, so it captures nothing, and `update` ignores any pointer but the first.
+- The browser may give a click after a drag; as after a swipe, `dragged` ignores it until the next press.
+- `touch-action: none` keeps a touch on the handle from scrolling the page. It doesn't apply to an inline element, so the handle is an `inline-block`.
+- `resized` tells the content box, so a row's padding, border and margin belong on an element inside it, and the list has no `gap`, or the heights fall short.
 
 ## Use it in a project
 
