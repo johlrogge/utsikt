@@ -59,7 +59,7 @@ interface Tags extends SvgTags {
   h5: Plain;
   h6: Plain;
   p: Plain;
-  span: { attrs: unknown; events: Pointer };
+  span: Pointing;
   b: Plain;
   small: Plain;
   em: Plain;
@@ -70,8 +70,8 @@ interface Tags extends SvgTags {
   pre: Plain;
   blockquote: Plain;
   hr: Plain;
-  ul: Plain;
-  ol: Plain;
+  ul: Pointing;
+  ol: Pointing;
   li: Row;
   dl: Plain;
   dt: Plain;
@@ -189,6 +189,12 @@ type Pointer =
   | "pointerup"
   | "pointercancel"
   | "lostpointercapture";
+
+/** A tag that hears a gesture, such as a list hearing a swipe's press and end. */
+interface Pointing {
+  attrs: unknown;
+  events: Pointer;
+}
 
 interface Plain {
   attrs: unknown;
@@ -314,7 +320,12 @@ export type Attrs<T extends Tag, A extends Tagged> =
   & CommonAttrs
   & Tags[T]["attrs"]
   & {
-    on?: { [E in Tags[T]["events"]]?: Handler<A, EventOn<T, E>> };
+    /** A tag that gives no events takes no `on`: an empty map would take any key. */
+    on?:
+      | ([Tags[T]["events"]] extends [never] ? never : {
+        [E in Tags[T]["events"]]?: Handler<A, EventOn<T, E>>;
+      })
+      | undefined;
     /** Puts the element on top of the page, until the view leaves it out. */
     overlay?: (T extends Overlaid ? Overlay<A> : never) | undefined;
     focus?: (T extends Focusable ? Focus : never) | undefined;
