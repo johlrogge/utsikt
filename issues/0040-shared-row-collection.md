@@ -1,5 +1,5 @@
 ---
-status: open
+status: doing
 ---
 
 # A shared, copy-on-write collection for big lists
@@ -39,3 +39,5 @@ A pure helper, no renderer change. The page implements `Rows<R>`: `{ readonly le
 - Tests in memory: the pure helper on 100k numbers (ranges, invariants, keep, shrink, empty, height 0), and on the fake DOM: keys follow a scroll, kept nodes stay, focus stays, End on 100k, a captured row keeps its capture while the window passes.
 
 For the operator: lift q803's measure-first gate for #40 (100k rows as nodes won't pass), keep it for nothing else; compact layout as a fixed two-line height (recommended), a one-line clamp, or measured heights later; rows all in memory in the first slice (MDMA to confirm); one height per list; the names `windowed`, `Rows`, `Window`, `keep`, `overscan`.
+
+Decided by the operator (question 1061): build it, lifting the measure-first gate for #40; compact rows get a fixed two-line height; one height per list; the names `windowed`, `Rows`, `Window`, `keep`, `overscan`, in `src/windowed.ts`. The first slice assumes all rows are in memory (asked MDMA, question 1062).
