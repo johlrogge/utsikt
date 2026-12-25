@@ -5,7 +5,8 @@ import { FakeDocument, type FakeElement, type PointerType } from "./dom.ts";
 
 type Action =
   | { type: "pressed" }
-  | { type: "touched"; pointerId: number; x: number }
+  | { type: "touched"; pointerId: number; x: number; y: number }
+  | { type: "scrolled"; pointerId: number }
   | { type: "swipeMoved"; id: string; pointerId: number; x: number }
   | { type: "swipeEnded"; pointerId: number; width: number }
   | { type: "swipeDropped"; pointerId: number }
@@ -17,9 +18,14 @@ const h = viewsOf<Action>();
 type Track = { id: string; title: string };
 interface S {
   tracks: Track[];
-  swipe:
-    | { id: string | null; pointerId: number; startX: number; dx: number }
-    | null;
+  swipe: {
+    id: string | null;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    dx: number;
+    scrolling: boolean;
+  } | null;
   swiped: boolean;
   open: string | null;
 }
@@ -28,12 +34,19 @@ const list = (s: S): View<Action> =>
   h("ul", {
     class: "tracks",
     on: {
-      // The list hears the press and the end: it captures nothing.
-      pointerdown: ({ pointerType, pointerId, clientX }) =>
+      // The list hears the press, the end and a scroll: it captures nothing.
+      pointerdown: ({ pointerType, pointerId, clientX: x, clientY: y }) =>
         pointerType === "touch"
-          ? { type: "touched", pointerId, x: clientX }
+          ? { type: "touched", pointerId, x, y }
           : s.swiped
           ? { type: "pressed" }
+          : null,
+      // Past 10px more down than across, while no row has it, the touch is a scroll.
+      pointermove: ({ pointerId, clientX: x, clientY: y }) =>
+        s.swipe?.pointerId === pointerId && s.swipe.id === null &&
+          Math.abs(y - s.swipe.startY) >
+            Math.max(10, Math.abs(x - s.swipe.startX))
+          ? { type: "scrolled", pointerId }
           : null,
       pointerup: (e) =>
         e.pointerType === "touch"
@@ -56,10 +69,12 @@ const track = (s: S, t: Track): View<Action> =>
       capture: "pointer",
       style: { "--swipe-dx": `${s.swipe?.id === t.id ? s.swipe.dx : 0}px` },
       on: {
-        // Past 10px to the left, the row takes the swipe, and captures the finger.
-        pointermove: ({ pointerId, clientX: x }) =>
-          s.swipe?.pointerId === pointerId &&
-            (s.swipe.id === t.id || s.swipe.startX - x > 10)
+        // Past 10px more to the left than down, the row takes the swipe, and captures
+        // the finger, unless the touch is a scroll.
+        pointermove: ({ pointerId, clientX: x, clientY: y }) =>
+          s.swipe?.pointerId === pointerId && (s.swipe.id === t.id ||
+              !s.swipe.scrolling &&
+                s.swipe.startX - x > Math.max(10, Math.abs(y - s.swipe.startY)))
             ? { type: "swipeMoved", id: t.id, pointerId, x }
             : null,
       },
@@ -81,7 +96,15 @@ function update(s: S, a: Action): S {
     return { ...s, tracks, swipe: s.swipe?.id === a.id ? null : s.swipe };
   }
   if (a.type === "touched") {
-    const swipe = { id: null, pointerId: a.pointerId, startX: a.x, dx: 0 };
+    const { pointerId, x: startX, y: startY } = a;
+    const swipe = {
+      id: null,
+      pointerId,
+      startX,
+      startY,
+      dx: 0,
+      scrolling: false,
+    };
     return s.swipe ? s : { ...s, swiped: false, swipe };
   }
   // Only the finger that began the swipe moves it.
@@ -97,6 +120,8 @@ function update(s: S, a: Action): S {
       const tracks = s.tracks.filter((t) => !gone || t.id !== swipe.id);
       return { ...s, tracks, swipe: null, swiped: swipe.id !== null };
     }
+    case "scrolled":
+      return { ...s, swipe: { ...swipe, scrolling: true } };
     case "swipeDropped":
       return { ...s, swipe: null };
   }
@@ -130,7 +155,8 @@ function swiping(later = false) {
     type: PointerType,
     clientX: number,
     pointerId = 1,
-  ) => at.pointer(type, { clientX, pointerId, pointerType: "touch" });
+    clientY = 0,
+  ) => at.pointer(type, { clientX, clientY, pointerId, pointerType: "touch" });
   return { root, row, button, touch, dispatch, flush, state: () => state };
 }
 
@@ -253,10 +279,42 @@ Deno.test("a second finger neither starts, moves nor ends the swipe", () => {
     id: null,
     pointerId: 1,
     startX: 250,
+    startY: 0,
     dx: 0,
+    scrolling: false,
   });
   touch(a, "pointermove", 240);
   touch(a, "pointerup", 240);
   assert.equal(state().tracks.length, 2);
   assert.equal(state().swipe, null);
+});
+
+Deno.test("a touch that moves more down than across first is a scroll, for good", () => {
+  const { root, row, button, touch, state } = swiping();
+  const [a, play] = [row("a"), button("a")];
+  touch(play, "pointerdown", 250, 1, 10);
+  touch(play, "pointermove", 244, 1, 18);
+  assert.equal(
+    state().swipe?.scrolling,
+    false,
+    "within 10px, not yet a scroll",
+  );
+  touch(play, "pointermove", 235, 1, 40);
+  assert.equal(state().swipe?.scrolling, true, "more down than across");
+  touch(play, "pointermove", 100, 1, 40);
+  touch(a, "pointermove", 80, 1, 40);
+  assert.deepEqual([a.captured, play.captured], [null, 1], "no row took it");
+  assert.equal(state().swipe?.id, null);
+  assert.equal(a.style.getPropertyValue("--swipe-dx"), "0px");
+  touch(play, "pointerup", 80, 1, 40);
+  assert.deepEqual(root.all("li").map((li) => li.text), ["A", "B"]);
+  assert.equal(state().swipe, null, "it ends with the touch");
+  touch(play, "pointerdown", 250, 2, 10);
+  touch(play, "pointermove", 230, 2, 45);
+  assert.deepEqual([a.captured, play.captured], [null, 2], "down and left");
+  assert.equal(state().swipe?.scrolling, true, "more down than left scrolls");
+  touch(play, "pointerup", 230, 2, 45);
+  touch(play, "pointerdown", 250, 3, 10);
+  touch(play, "pointermove", 200, 3, 30);
+  assert.equal(a.captured, 3, "the next touch, more across, swipes");
 });
