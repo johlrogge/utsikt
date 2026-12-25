@@ -52,8 +52,19 @@ export type View<A extends Tagged> = Element<A> | string;
 
 /** The tags in use, with the attributes and events each one takes. */
 interface Tags extends SvgTags {
-  /** With tabindex -1, a menu with nothing enabled in it can still have the focus. */
-  div: Row;
+  /**
+   * With tabindex -1, a menu with nothing enabled in it can still have the focus. As a
+   * separator that moves, such as a column resizer, it tells where it is.
+   */
+  div: {
+    attrs: Row["attrs"] & {
+      "aria-orientation"?: "vertical" | "horizontal";
+      "aria-valuenow"?: number;
+      "aria-valuemin"?: number;
+      "aria-valuemax"?: number;
+    };
+    events: Row["events"];
+  };
   header: Plain;
   section: { attrs: { tabindex?: "-1" }; events: never };
   article: Plain;
@@ -229,7 +240,8 @@ interface CommonAttrs {
     | "alertdialog"
     | "menu"
     | "menuitem"
-    | "button";
+    | "button"
+    | "separator";
   "aria-modal"?: "true";
   /** What a press opens. */
   "aria-haspopup"?: "menu" | "dialog";
