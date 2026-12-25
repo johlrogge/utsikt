@@ -1,5 +1,5 @@
 ---
-status: open
+status: doing
 ---
 
 # Drag recipe: a release before the next draw leaves the drag stuck

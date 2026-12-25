@@ -1,5 +1,5 @@
 ---
-status: open
+status: doing
 ---
 
 # Capture once a gesture starts, not on the press
