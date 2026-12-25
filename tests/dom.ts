@@ -46,6 +46,9 @@ export class FakeElement extends FakeNode implements HostElement {
   readonly style = new FakeStyle();
   /** How often `value` was written by the page, as opposed to `type`. */
   valueWrites = 0;
+  /** The options of each `focus` call, and of each `scrollIntoView`, in order. */
+  readonly focusCalls: ({ preventScroll: boolean } | undefined)[] = [];
+  readonly scrolls: { block: "nearest" }[] = [];
   #value = "";
 
   constructor(
@@ -131,7 +134,8 @@ export class FakeElement extends FakeNode implements HostElement {
     return this.parent ? this.parent.connected : !this.#removed;
   }
 
-  focus(): void {
+  focus(options?: { preventScroll: boolean }): void {
+    this.focusCalls.push(options);
     const field = ["input", "textarea", "button", "select"].includes(this.tag);
     const can = this.parent !== null && !this.attributes.has("disabled") &&
       (field || this.attributes.has("tabindex") ||
@@ -146,6 +150,11 @@ export class FakeElement extends FakeNode implements HostElement {
     }
     this.fire("focus");
     this.doc.dispatch(this, "focusin");
+  }
+
+  /** Only records the call: the fake has no layout to scroll. */
+  scrollIntoView(options: { block: "nearest" }): void {
+    this.scrolls.push(options);
   }
 
   /** What a user does: leave the field, so that nothing has the focus. */

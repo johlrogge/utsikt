@@ -1,5 +1,5 @@
 ---
-status: open
+status: done
 ---
 
 # Focus, and scroll into view, driven by state
@@ -25,3 +25,7 @@ Rejected: a focus field beside the views (needs ids unique on the page, changes 
 Cost: about 25 lines in `src`. Breaks: `HostElement` gains `scrollIntoView` and `focus(options)`.
 
 For the operator: whether a new element asks; the name `when`; `on-create` also with `preventScroll` and the nearest edge; a created field behind an open modal no longer takes the focus; skip or throw for an element that can't have the focus.
+
+## Decided (operator, q995)
+
+Build it. A new element doesn't ask. The name is `when`. `on-create` takes the same behaviour: `preventScroll`, then the nearest edge, and never behind an open modal. An element that can't have the focus is skipped.
