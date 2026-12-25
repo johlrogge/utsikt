@@ -5,7 +5,8 @@ import { FakeDocument, type FakeElement, type PointerType } from "./dom.ts";
 
 type Action =
   | { type: "pressed" }
-  | { type: "touched"; pointerId: number; x: number }
+  | { type: "touched"; pointerId: number; x: number; y: number }
+  | { type: "scrolled"; pointerId: number }
   | { type: "swipeMoved"; id: string; pointerId: number; x: number }
   | { type: "swipeEnded"; pointerId: number; width: number }
   | { type: "swipeDropped"; pointerId: number }
@@ -17,23 +18,38 @@ const h = viewsOf<Action>();
 type Track = { id: string; title: string };
 interface S {
   tracks: Track[];
-  swipe:
-    | { id: string | null; pointerId: number; startX: number; dx: number }
-    | null;
+  swipe: {
+    pointerId: number;
+    startX: number;
+    startY: number;
+    dx: number;
+    by: { row: string } | "scroll" | null;
+  } | null;
   swiped: boolean;
   open: string | null;
 }
+
+// The row that has the touch, if one has.
+const rowOf = ({ swipe }: S): string | null =>
+  swipe?.by && swipe.by !== "scroll" ? swipe.by.row : null;
 
 const list = (s: S): View<Action> =>
   h("ul", {
     class: "tracks",
     on: {
-      // The list hears the press and the end: it captures nothing.
-      pointerdown: ({ pointerType, pointerId, clientX }) =>
+      // The list hears the press, the end and a scroll: it captures nothing.
+      pointerdown: ({ pointerType, pointerId, clientX: x, clientY: y }) =>
         pointerType === "touch"
-          ? { type: "touched", pointerId, x: clientX }
+          ? { type: "touched", pointerId, x, y }
           : s.swiped
           ? { type: "pressed" }
+          : null,
+      // Past 10px more down than across, while nothing has it, the touch is a scroll.
+      pointermove: ({ pointerId, clientX: x, clientY: y }) =>
+        s.swipe?.pointerId === pointerId && s.swipe.by === null &&
+          Math.abs(y - s.swipe.startY) >
+            Math.max(10, Math.abs(x - s.swipe.startX))
+          ? { type: "scrolled", pointerId }
           : null,
       pointerup: (e) =>
         e.pointerType === "touch"
@@ -54,12 +70,14 @@ const track = (s: S, t: Track): View<Action> =>
       key: t.id,
       class: "track",
       capture: "pointer",
-      style: { "--swipe-dx": `${s.swipe?.id === t.id ? s.swipe.dx : 0}px` },
+      style: { "--swipe-dx": `${rowOf(s) === t.id ? s.swipe?.dx : 0}px` },
       on: {
-        // Past 10px to the left, the row takes the swipe, and captures the finger.
-        pointermove: ({ pointerId, clientX: x }) =>
-          s.swipe?.pointerId === pointerId &&
-            (s.swipe.id === t.id || s.swipe.startX - x > 10)
+        // Past 10px more to the left than down, while nothing has it, the row takes
+        // the touch, and captures the finger.
+        pointermove: ({ pointerId, clientX: x, clientY: y }) =>
+          s.swipe?.pointerId === pointerId && (rowOf(s) === t.id ||
+              s.swipe.by === null &&
+                s.swipe.startX - x > Math.max(10, Math.abs(y - s.swipe.startY)))
             ? { type: "swipeMoved", id: t.id, pointerId, x }
             : null,
       },
@@ -78,24 +96,29 @@ function update(s: S, a: Action): S {
   // the capture went with it.
   if (a.type === "removed") {
     const tracks = s.tracks.filter((t) => t.id !== a.id);
-    return { ...s, tracks, swipe: s.swipe?.id === a.id ? null : s.swipe };
+    return { ...s, tracks, swipe: rowOf(s) === a.id ? null : s.swipe };
   }
   if (a.type === "touched") {
-    const swipe = { id: null, pointerId: a.pointerId, startX: a.x, dx: 0 };
+    const { pointerId, x: startX, y: startY } = a;
+    const swipe = { pointerId, startX, startY, dx: 0, by: null };
     return s.swipe ? s : { ...s, swiped: false, swipe };
   }
-  // Only the finger that began the swipe moves it.
+  // Only the finger that began the swipe moves it, and only what has it, or nothing yet.
   const { swipe } = s;
   if (swipe?.pointerId !== a.pointerId) return s;
+  const row = rowOf(s);
   switch (a.type) {
     case "swipeMoved": {
+      if (swipe.by !== null && row !== a.id) return s;
       const dx = Math.min(0, a.x - swipe.startX);
-      return { ...s, swipe: { ...swipe, id: a.id, dx } };
+      return { ...s, swipe: { ...swipe, by: { row: a.id }, dx } };
     }
+    case "scrolled":
+      return swipe.by ? s : { ...s, swipe: { ...swipe, by: "scroll" } };
     case "swipeEnded": {
       const gone = -swipe.dx > a.width / 3;
-      const tracks = s.tracks.filter((t) => !gone || t.id !== swipe.id);
-      return { ...s, tracks, swipe: null, swiped: swipe.id !== null };
+      const tracks = s.tracks.filter((t) => !gone || t.id !== row);
+      return { ...s, tracks, swipe: null, swiped: row !== null };
     }
     case "swipeDropped":
       return { ...s, swipe: null };
@@ -130,7 +153,8 @@ function swiping(later = false) {
     type: PointerType,
     clientX: number,
     pointerId = 1,
-  ) => at.pointer(type, { clientX, pointerId, pointerType: "touch" });
+    clientY = 0,
+  ) => at.pointer(type, { clientX, clientY, pointerId, pointerType: "touch" });
   return { root, row, button, touch, dispatch, flush, state: () => state };
 }
 
@@ -161,9 +185,9 @@ Deno.test("a swipe starts on the row's button, and a tap on it opens", () => {
   assert.deepEqual([a.captured, play.captured], [null, 1], "not yet a swipe");
   touch(play, "pointermove", 200);
   assert.deepEqual([a.captured, play.captured], [1, null], "the row took it");
-  assert.equal(
-    state().swipe?.id,
-    "a",
+  assert.deepEqual(
+    state().swipe?.by,
+    { row: "a" },
     "the button's lost capture drops nothing",
   );
   assert.equal(a.style.getPropertyValue("--swipe-dx"), "-50px");
@@ -216,7 +240,7 @@ Deno.test("a move before the press is drawn gives null, and captures nothing", (
   touch(play, "pointerdown", 250);
   touch(play, "pointermove", 200);
   assert.deepEqual([a.captured, play.captured], [null, 1]);
-  assert.equal(state().swipe?.id, null);
+  assert.equal(state().swipe?.by, null);
   flush();
   touch(play, "pointermove", 190);
   assert.equal(a.captured, 1, "the next move, drawn after the press, takes it");
@@ -250,13 +274,73 @@ Deno.test("a second finger neither starts, moves nor ends the swipe", () => {
   touch(b, "pointerup", 100, 2);
   assert.equal(b.captured, null);
   assert.deepEqual(state().swipe, {
-    id: null,
     pointerId: 1,
     startX: 250,
+    startY: 0,
     dx: 0,
+    by: null,
   });
   touch(a, "pointermove", 240);
   touch(a, "pointerup", 240);
   assert.equal(state().tracks.length, 2);
   assert.equal(state().swipe, null);
+});
+
+Deno.test("a touch that moves more down than across first is a scroll, for good", () => {
+  const { root, row, button, touch, state } = swiping();
+  const [a, play] = [row("a"), button("a")];
+  touch(play, "pointerdown", 250, 1, 10);
+  touch(play, "pointermove", 244, 1, 18);
+  assert.equal(state().swipe?.by, null, "within 10px, not yet a scroll");
+  touch(play, "pointermove", 235, 1, 40);
+  assert.equal(state().swipe?.by, "scroll", "more down than across");
+  touch(play, "pointermove", 100, 1, 40);
+  touch(a, "pointermove", 80, 1, 40);
+  assert.deepEqual([a.captured, play.captured], [null, 1], "no row took it");
+  assert.equal(state().swipe?.by, "scroll");
+  assert.equal(a.style.getPropertyValue("--swipe-dx"), "0px");
+  touch(play, "pointerup", 80, 1, 40);
+  assert.deepEqual(root.all("li").map((li) => li.text), ["A", "B"]);
+  assert.equal(state().swipe, null, "it ends with the touch");
+  touch(play, "pointerdown", 250, 2, 10);
+  touch(play, "pointermove", 230, 2, 45);
+  assert.deepEqual([a.captured, play.captured], [null, 2], "down and left");
+  assert.equal(state().swipe?.by, "scroll", "more down than left scrolls");
+  touch(play, "pointerup", 230, 2, 45);
+  touch(play, "pointerdown", 250, 3, 10);
+  touch(play, "pointermove", 200, 3, 30);
+  assert.equal(a.captured, 3, "the next touch, more across, swipes");
+});
+
+Deno.test("moves in one frame: a row can't take a scroll, nor a scroll a row's touch", () => {
+  const { row, button, touch, flush, state } = swiping(true);
+  const [a, play] = [row("a"), button("a")];
+  touch(play, "pointerdown", 250, 1, 10);
+  flush();
+  touch(play, "pointermove", 245, 1, 40);
+  touch(play, "pointermove", 200, 1, 42);
+  assert.equal(
+    state().swipe?.by,
+    "scroll",
+    "the row's move, drawn before, is late",
+  );
+  flush();
+  touch(play, "pointermove", 150, 1, 42);
+  flush();
+  assert.equal(a.style.getPropertyValue("--swipe-dx"), "0px");
+  touch(play, "pointerup", 150, 1, 42);
+  flush();
+  touch(play, "pointerdown", 250, 2, 10);
+  flush();
+  touch(play, "pointermove", 200, 2, 12);
+  touch(play, "pointermove", 195, 2, 80);
+  assert.deepEqual(
+    state().swipe?.by,
+    { row: "a" },
+    "the list's scroll is late",
+  );
+  flush();
+  touch(play, "pointermove", 190, 2, 80);
+  flush();
+  assert.equal(a.style.getPropertyValue("--swipe-dx"), "-60px");
 });

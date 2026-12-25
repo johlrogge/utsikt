@@ -315,10 +315,10 @@ Deno.test("the opener's own action comes before the close, even when it stops th
 Deno.test("a click element that gives no action still closes the menu", () => {
   const { root, actions, render } = setup();
   render([
-    h("p", { on: { click: () => null } }, "Text"),
+    h("li", { on: { click: () => null } }, "Text"),
     menu("m", button("Rename")),
   ]);
-  root.all("p")[0]!.click();
+  root.all("li")[0]!.click();
   assert.deepEqual(actions, [closed("m")]);
 });
 
