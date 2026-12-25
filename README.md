@@ -120,7 +120,7 @@ A modal ignores the page behind it inside the root only. When the root is not th
 renderer(root, document, dispatch, { outside: ["nav", "status"] });
 ```
 
-While a `modal` is open, even under a menu or a gesture, the renderer makes them `inert`, for clicks, links, the focus and screen readers, and clears it when the last modal closes. A menu or a gesture alone makes nothing inert. It looks the ids up when a modal opens, and an id with no element in the document then throws, naming it, so that draw puts no focus in the modal; the next draw with a modal open tries again. The renderer is the one owner of `inert` on those elements: no other code sets it on them, and two renderers must not name the same id.
+While a `modal` is open, even under a menu or a gesture, the renderer makes them `inert`, for clicks, links, the focus and screen readers. When the last modal closes it clears `inert` on them, even on one that the page had made inert itself. A menu or a gesture alone makes nothing inert. The renderer looks the ids up when a modal opens, and clears the same nodes when it closes, so a named element must stay the same node while a modal is open. An id with no element in the document then throws, naming it, after the draw has given the modal the focus; the next draw with a modal open tries again. The renderer is the one owner of `inert` on those elements: no other code sets it on them, and two renderers must not name the same id.
 
 ### Placing a menu
 
