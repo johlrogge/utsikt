@@ -18,10 +18,11 @@ type Listeners = { type: string; listener: (event: Event) => void }[];
 
 class FakeNode implements HostNode {
   parent: FakeElement | null = null;
+  /** Its place among its parent's children, so that a big list is quick to walk. */
+  index = 0;
 
   get nextSibling(): FakeNode | null {
-    const siblings = this.parent?.children ?? [];
-    return siblings[siblings.indexOf(this) + 1] ?? null;
+    return this.parent?.children[this.index + 1] ?? null;
   }
 
   contains(other: HostNode | null): boolean {
@@ -82,18 +83,28 @@ export class FakeElement extends FakeNode implements HostElement {
   }
 
   override contains(other: HostNode | null): boolean {
-    return other === this || this.children.some((c) => c.contains(other));
+    for (let at = other as FakeNode | null; at; at = at.parent) {
+      if (at === this) return true;
+    }
+    return false;
+  }
+
+  #reindex(from: number): void {
+    this.children.slice(from).forEach((child, i) => child.index = from + i);
   }
 
   getAttribute(name: string): string | null {
+    this.doc.touches++;
     return this.attributes.get(name) ?? null;
   }
 
   setAttribute(name: string, value: string): void {
+    this.doc.touches++;
     this.attributes.set(name, value);
   }
 
   removeAttribute(name: string): void {
+    this.doc.touches++;
     this.attributes.delete(name);
   }
 
@@ -102,22 +113,28 @@ export class FakeElement extends FakeNode implements HostElement {
   }
 
   insertBefore(node: FakeNode, before: FakeNode | null): void {
+    this.doc.touches++;
     node.parent?.removeChild(node);
     const at = before === null
       ? this.children.length
-      : this.children.indexOf(before);
+      : before.parent === this
+      ? before.index
+      : -1;
     if (at < 0) throw new Error("insertBefore: not a child");
     this.children.splice(at, 0, node);
     node.parent = this;
+    this.#reindex(at);
     if (node instanceof FakeElement) node.#removed = false;
   }
 
   removeChild(node: FakeNode): void {
-    const at = this.children.indexOf(node);
+    this.doc.touches++;
+    const at = node.parent === this ? node.index : -1;
     if (at < 0) throw new Error("removeChild: not a child");
     if (node.contains(this.doc.activeElement)) this.doc.activeElement = null;
     this.children.splice(at, 1);
     node.parent = null;
+    this.#reindex(at);
     if (node instanceof FakeElement) node.#removed = true;
     // As in a browser, a node that leaves the document loses its pointers' capture.
     for (const [id, at] of this.doc.pointers) {
@@ -403,6 +420,8 @@ export class FakeDocument implements HostDocument {
   readonly capturing: Listeners = [];
   /** The pointers that are down, each with the element that captured it, if one did. */
   readonly pointers = new Map<number, FakeElement | null>();
+  /** How often an element's attributes or children were read or changed. */
+  touches = 0;
 
   /** The last observer made of each kind. */
   resizer: FakeObserver<Entry<"resize">> | undefined;
