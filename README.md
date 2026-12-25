@@ -287,6 +287,136 @@ h("ul", {
 
 Each frame, with the pointer within `edge` px of the element's top or bottom, it scrolls by up to 20px, linearly more the nearer the edge, and 20px at it or beyond it, only as far as the browser lets it. Only `clientY` counts: a pointer above the list scrolls it whatever its `clientX`, as a browser's own autoscroll does. `scrolled` gets the distance, negative when up, and never 0, so a drop index that depends on the scroll follows while the pointer stands still. The pointer's position comes from the document's `pointermove`, in the capture phase, so a captured pointer counts; there is none until the first move. While an element has the field, the renderer runs one frame loop and that listener; with none, the loop ends at its next frame and the listener goes, so a page drawn empty leaves neither. A `HostDocument` may give its own `frame`, as `tests/dom.ts` does: there `doc.tick()` runs the frames queued so far, `doc.frames` holds them, and a test sets `rect`, `scrollHeight` and `clientHeight`, and `scrollTop` stays between 0 and their difference.
 
+## Drag to reorder
+
+A drag is state too, and needs nothing more than the parts above: [the pointer](#swipe-to-remove) for the handle, [`watch`](#size-and-visibility) for the rows' heights, [`autoscroll`](#autoscroll) for the list, and a [`gesture`](#dialogs-and-menus) for Esc. The handle's `pointerdown` captures the pointer and records where the drag began; its moves, up and cancel bubble from the handle to the list, which hears them all. Each row tells its height, so rows of different heights, such as a title that wraps, work:
+
+```ts
+type Action =
+  | { type: "rowResized"; id: string; height: number }
+  | { type: "dragBegan"; from: number; pointerId: number; y: number }
+  | { type: "dragMoved"; pointerId: number; y: number }
+  | { type: "dragEnded"; pointerId: number; y: number }
+  | { type: "dragDropped"; pointerId: number }
+  | { type: "dragCancelled" }
+  | { type: "dragScrolled"; by: number };
+type Row = { id: string; title: string };
+interface Drag {
+  from: number;
+  pointerId: number;
+  startY: number;
+  y: number;
+  scroll: number;
+}
+interface S {
+  rows: Row[];
+  heights: Record<string, number>;
+  drag: Drag | null;
+}
+
+const list = (s: S): View<Action> => {
+  const to = s.drag ? dropIndex(s, s.drag) : -1;
+  return h("div", {
+    role: "list",
+    class: "rows",
+    autoscroll: s.drag
+      ? { edge: 40, scrolled: (by) => ({ type: "dragScrolled", by }) }
+      : undefined,
+    on: {
+      // Captured moves come from the handle; a mouse moving over the list gives none.
+      pointermove: ({ pointerId, clientY: y }) =>
+        s.drag ? { type: "dragMoved", pointerId, y } : null,
+      pointerup: ({ pointerId, clientY: y }) => ({
+        type: "dragEnded",
+        pointerId,
+        y,
+      }),
+      pointercancel: ({ pointerId }) => ({ type: "dragDropped", pointerId }),
+    },
+  }, s.rows.map((r, i) => row(s, r, i, to)));
+};
+
+function row(s: S, r: Row, i: number, to: number): View<Action> {
+  const dragged = i === s.drag?.from;
+  return h(
+    "div",
+    {
+      key: r.id,
+      role: "listitem",
+      class: ["row", dragged && "dragged", i === to && "drop"].filter(Boolean)
+        .join(" "),
+      overlay: dragged
+        ? { kind: "gesture", close: { type: "dragCancelled" } }
+        : undefined,
+      watch: {
+        resized: ({ height }) => ({ type: "rowResized", id: r.id, height }),
+      },
+    },
+    h("span", {
+      class: "handle",
+      "aria-hidden": "true",
+      capture: "pointer",
+      on: {
+        pointerdown: ({ pointerId, clientY: y }) =>
+          s.drag ? null : { type: "dragBegan", from: i, pointerId, y },
+      },
+    }, "⠿"),
+    r.title,
+  );
+}
+
+/** Where the dragged row lands: after each other row whose middle its own passed. */
+function dropIndex(s: S, drag: Drag): number {
+  const heights = s.rows.map((r) => s.heights[r.id] ?? 0);
+  const mids = heights.map((height, i) =>
+    heights.slice(0, i).reduce((a, b) => a + b, 0) + height / 2
+  );
+  const mid = mids[drag.from]! + drag.y - drag.startY + drag.scroll;
+  return mids.filter((m, i) => i !== drag.from && m < mid).length;
+}
+
+function update(s: S, a: Action): S {
+  switch (a.type) {
+    case "rowResized":
+      return { ...s, heights: { ...s.heights, [a.id]: a.height } };
+    case "dragBegan": {
+      const { from, pointerId, y } = a;
+      const drag = { from, pointerId, startY: y, y, scroll: 0 };
+      return s.drag ? s : { ...s, drag };
+    }
+    case "dragScrolled": {
+      const { drag } = s;
+      return drag ? { ...s, drag: { ...drag, scroll: drag.scroll + a.by } } : s;
+    }
+    case "dragCancelled":
+      return { ...s, drag: null };
+  }
+  // Only the pointer that began the drag moves, drops or ends it.
+  const { drag } = s;
+  if (drag?.pointerId !== a.pointerId) return s;
+  switch (a.type) {
+    case "dragMoved":
+      return { ...s, drag: { ...drag, y: a.y } };
+    case "dragEnded": {
+      const rows = s.rows.filter((_, i) => i !== drag.from);
+      rows.splice(dropIndex(s, { ...drag, y: a.y }), 0, s.rows[drag.from]!);
+      return { ...s, rows, drag: null };
+    }
+    case "dragDropped":
+      return { ...s, drag: null };
+  }
+}
+```
+
+```css
+.handle { touch-action: none; cursor: grab; }
+.drop { box-shadow: 0 -2px 0 var(--line); }
+.dragged ~ .drop { box-shadow: 0 2px 0 var(--line); }
+.dragged.drop { box-shadow: none; }
+```
+
+The drop index is worked out, never stored: the dragged row's middle moves by how far the pointer went plus how far the list scrolled, and the row lands after every other row whose middle it passed. So the drop line follows the pointer, and follows the scroll while the pointer stands still. The row at the drop index has `drop`: a line above it when the dragged row comes from below, below it when from above, and none on the dragged row itself. Rows move only on `pointerup`, since moving a node releases its pointer's capture. Esc, through the `gesture` on the dragged row, and `pointercancel` drop the drag without a reorder; a pointer that is up after an Esc moves nothing, since the drag is gone. A second pointer is ignored: the handles give `null` while a drag lasts, so it captures nothing, and `update` ignores the moves of any pointer but the first. `touch-action: none` on the handle keeps a touch from scrolling the page. `resized` tells the content box, so a row's padding, border and margin belong on an element inside it, or the heights fall short. Rows and the list are `div`s, with `role`s, since an overlay is a `div` or a `section` and a `ul` gives no pointer events.
+
 ## Use it in a project
 
 A project has its own copy of utsikt's files, at a tag, and commits it. Run this in the project's git repo. `<utsikt>` is a clone of utsikt that has the tag, and `<dir>` is an existing directory, where `src` and `tests` are made if they are missing:

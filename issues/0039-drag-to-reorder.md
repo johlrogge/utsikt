@@ -1,5 +1,5 @@
 ---
-status: doing
+status: done
 needs: [38, 43]
 ---
 
@@ -20,3 +20,5 @@ The handle's `pointerdown` records the index, `clientY` and the row's height; ea
 MDMA (question 801): its rows differ in height in compact lists, where a title wraps to two lines. So the drop index comes from the rows' own rects, read by the list's handler from its `currentTarget`'s children at the moment of the event, if the operator allows handlers to read layout.
 
 Decided by the operator (question 804): rows of different heights report their height through `watch.resized` (#37), the heights live in the state, and `update` works out the drop index from them; "could work, keep it lean". Autoscroll is utsikt's: the view marks the scrolling element with `autoscroll: { edge }` while a drag lasts, and utsikt scrolls it each frame through the Host's schedule and gives a `scrolled` action, about 30 lines, tested with a frame clock driven by hand. The page never touches the DOM. Needs its own issue when it is built.
+
+Done: the README recipe "Drag to reorder", 0 lines in `src`, run end to end by `tests/drag_test.ts`. The handle captures the pointer; the list hears its moves, up and cancel. Rows tell their heights with `watch.resized`, and the drop index is worked out from them, the pointer's distance and the autoscroll's. Rows and the list are `div`s with roles, since an overlay is a `div` or a `section` and a `ul` gives no pointer events.
