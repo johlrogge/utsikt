@@ -1,5 +1,5 @@
 ---
-status: open
+status: doing
 ---
 
 # A modal that makes named elements outside the root inert
@@ -23,3 +23,5 @@ Alternative: a native `<dialog>` with `showModal()`, which makes the whole docum
 Open for the operator: does a named id that is missing throw or get ignored; should `inert` later replace `behind()` inside the root too; ids or the native dialog?
 
 Decided by the operator (question 751): a named id that is missing throws. Ids or the native `<dialog>` is still open.
+
+Decided by the operator (question 1099): element ids, not the native `<dialog>`. Build it, with #36, released together as v0.22.0.
