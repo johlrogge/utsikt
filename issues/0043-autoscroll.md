@@ -18,4 +18,4 @@ For drag to reorder (#39). Decided by the operator (question 804): utsikt owns i
 
 About 30 lines in `src`.
 
-Done: `autoscroll: { edge, scrolled? }` on any element. Up to 20px a frame, linear in the nearness to the edge, clamped to the scroll range; `scrolled` only when it moved. The pointer's `clientY` comes from a capture-phase document `pointermove`. `HostElement` needs `getBoundingClientRect`, `scrollTop`, `scrollHeight` and `clientHeight`; `HostDocument` has an optional `frame`, and `tests/dom.ts` a `tick()`.
+Done: `autoscroll: { edge, scrolled }` on any element. Up to 20px a frame, linear in the nearness to the edge, as far as the browser lets it; `scrolled`, required, only when it moved. The pointer's `clientY` comes from a capture-phase document `pointermove`. `HostElement` needs `getBoundingClientRect` and `scrollTop`; `HostDocument` has an optional `frame`, and `tests/dom.ts` a `tick()`.
