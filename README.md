@@ -114,6 +114,14 @@ A `gesture`, such as `{ kind: "gesture", close: { type: "dragCancelled" } }` on 
 
 A click on the button that opens a menu comes before the click outside, so closing must be safe to do twice. utsikt hears Esc last, at the document, and doesn't stop it: a listener of the page that must not act on it ignores Esc while its state has an overlay open. The renderer listens on the document only while an overlay is open, so a page that you drop leaves nothing behind; draw it empty first if an overlay may be open. How an overlay looks, and its backdrop, belong to the page's CSS; utsikt draws none.
 
+A modal ignores the page behind it inside the root only. When the root is not the whole page, name the elements outside it that a modal shuts off, by id:
+
+```ts
+renderer(root, document, dispatch, { outside: ["nav", "status"] });
+```
+
+While a `modal` is open, even under a menu or a gesture, the renderer makes them `inert`, for clicks, links, the focus and screen readers. When the last modal closes it clears `inert` on them, even on one that the page had made inert itself. A menu or a gesture alone makes nothing inert. The renderer looks the ids up when a modal opens, and clears the same nodes when it closes, so a named element must stay the same node while a modal is open. An id with no element in the document then throws, naming it, after the draw has given the modal the focus; the next draw with a modal open tries again. The renderer is the one owner of `inert` on those elements: no other code sets it on them, and two renderers must not name the same id.
+
 ### Placing a menu
 
 utsikt runs no code on nodes, so it doesn't place a menu. The state knows which element opened it, so the view gives that element a class, and CSS anchor positioning puts the menu next to it:
@@ -569,6 +577,147 @@ The drop index is worked out, never stored: the dragged row's middle moves by ho
 - The browser may give a click after a drag; as after a swipe, `dragged` ignores it until the next press.
 - `touch-action: none` keeps a touch on the handle from scrolling the page. It doesn't apply to an inline element, so the handle is an `inline-block`.
 - `resized` tells the content box, so a row's padding, border and margin belong on an element inside it, and the list has no `gap`, or the heights fall short.
+
+## Column resizer
+
+A column's width is state too, and a resizer needs nothing more than [the pointer](#swipe-to-remove) and [keys a row owns](#keys-a-row-owns). It is a `div` with `role: "separator"`, in the Tab order with `tabindex: "0"`, that tells its width with `aria-valuenow` between `aria-valuemin` and `aria-valuemax`, as numbers. Its `pointerdown` captures the pointer and records where the press began and the width then; its moves change the width by how far the pointer went. Its keys step the width, and the width is written as a custom property on the list, for the CSS to lay out the columns:
+
+```ts
+type Action =
+  | { type: "resizeBegan"; pointerId: number; x: number }
+  | { type: "resizeMoved"; pointerId: number; x: number }
+  | { type: "resizeEnded"; pointerId: number }
+  | { type: "stepped"; by: number }
+  | { type: "resized"; width: number };
+interface Resize {
+  pointerId: number;
+  startX: number;
+  startWidth: number;
+}
+interface S {
+  width: number;
+  resize: Resize | null;
+  tracks: { id: string; title: string; artist: string }[];
+}
+
+const min = 80;
+const max = 400;
+const step = 10;
+const clamp = (width: number) => Math.min(max, Math.max(min, width));
+
+/** What each key does to the width; other keys keep their default. */
+const keyed: Record<string, Action> = {
+  ArrowLeft: { type: "stepped", by: -step },
+  ArrowRight: { type: "stepped", by: step },
+  Home: { type: "resized", width: min },
+  End: { type: "resized", width: max },
+};
+
+const tracks = (s: S): View<Action> =>
+  h(
+    "div",
+    { class: "tracks", style: { "--col-title": `${s.width}px` } },
+    h(
+      "div",
+      { class: "head" },
+      h("span", { id: "title-head" }, "Title"),
+      resizer(s),
+      h("span", {}, "Artist"),
+    ),
+    h(
+      "ul",
+      {},
+      s.tracks.map((t) =>
+        h(
+          "li",
+          { key: t.id },
+          h("span", {}, t.title),
+          h("span", {}, t.artist),
+        )
+      ),
+    ),
+  );
+
+function resizer(s: S): View<Action> {
+  const ended = ({ pointerId }: PointerEvent): Action => ({
+    type: "resizeEnded",
+    pointerId,
+  });
+  return h("div", {
+    class: "resizer",
+    role: "separator",
+    "aria-orientation": "vertical",
+    "aria-labelledby": "title-head",
+    "aria-valuenow": s.width,
+    "aria-valuemin": min,
+    "aria-valuemax": max,
+    tabindex: "0",
+    capture: "pointer",
+    keys: "own",
+    on: {
+      pointerdown: ({ button, pointerId, clientX: x }) =>
+        s.resize || button !== 0 ? null : { type: "resizeBegan", pointerId, x },
+      // Only the resize's pointer moves it: a hover, or another pointer, gives nothing
+      // and so captures nothing.
+      pointermove: ({ pointerId, clientX: x }) =>
+        s.resize?.pointerId === pointerId
+          ? { type: "resizeMoved", pointerId, x }
+          : null,
+      pointerup: ended,
+      pointercancel: ended,
+      lostpointercapture: ended,
+      keydown: ({ key }) => keyed[key] ?? null,
+    },
+  });
+}
+
+/** Every width, from the pointer and the keys alike, is clamped here. */
+const sized = (s: S, width: number): S => ({ ...s, width: clamp(width) });
+
+function update(s: S, a: Action): S {
+  switch (a.type) {
+    case "resized":
+      return sized(s, a.width);
+    case "stepped":
+      return sized(s, s.width + a.by);
+    case "resizeBegan": {
+      const resize = {
+        pointerId: a.pointerId,
+        startX: a.x,
+        startWidth: s.width,
+      };
+      return s.resize ? s : { ...s, resize };
+    }
+  }
+  // Only the pointer that began the resize moves or ends it.
+  const { resize } = s;
+  if (resize?.pointerId !== a.pointerId) return s;
+  switch (a.type) {
+    case "resizeMoved":
+      return sized(s, resize.startWidth + a.x - resize.startX);
+    case "resizeEnded":
+      return { ...s, resize: null };
+  }
+}
+```
+
+```css
+.head, .tracks li { display: grid; grid-template-columns: var(--col-title) 1fr; }
+.head { position: relative; }
+.resizer {
+  position: absolute; top: 0; bottom: 0; left: calc(var(--col-title) - 12px); width: 24px;
+  background: linear-gradient(var(--line), var(--line)) center / 2px 100% no-repeat;
+  cursor: col-resize; touch-action: none;
+}
+.resizer:focus-visible { outline: 2px solid var(--line); }
+```
+
+- `aria-valuenow` follows the width because both come from the same state: a move or a key changes `width`, and the next draw writes it to `--col-title` and to `aria-valuenow` together. A screen reader tells the new value as the keys change it.
+- The update clamps every width, in `sized`, from the pointer and from the keys alike, so the column never goes past `min` or `max`, and `aria-valuenow` stays between the two.
+- The keys give data, not widths: Left and Right a step, `stepped`, that the update adds to the width in the state, and Home and End `min` and `max`. So a held key, whose presses may come before the next draw, loses no step. Every other key gives `null`, so Tab and the rest keep their default. With `keys: "own"`, the keys that act stop their default, such as Home scrolling the page. A separator with `"aria-orientation": "horizontal"`, between rows, takes Up and Down instead.
+- Only a press of the main button resizes, and a second pointer is ignored. `pointerup`, `pointercancel` and a lost capture end the resize where it is.
+- A move by any pointer but the resize's gives `null`, so a hovering mouse draws nothing, and a second finger that slides over the resizer isn't captured.
+- `touch-action: none` keeps a touch on the resizer from scrolling the page. The resizer is out of the grid, a 24px wide target for a finger centred on the column's edge, with a 2px line drawn in its middle, so the head's columns line up with the rows'.
 
 ## Big lists: keep rows stable
 

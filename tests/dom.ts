@@ -78,6 +78,16 @@ export class FakeElement extends FakeNode implements HostElement {
     this.valueWrites++;
   }
 
+  /** As in a browser, the property reflects the `inert` attribute. */
+  get inert(): boolean {
+    return this.attributes.has("inert");
+  }
+
+  set inert(on: boolean) {
+    if (on) this.attributes.set("inert", "");
+    else this.attributes.delete("inert");
+  }
+
   get name(): string {
     return this.getAttribute("name") ?? "";
   }
@@ -101,6 +111,7 @@ export class FakeElement extends FakeNode implements HostElement {
   setAttribute(name: string, value: string): void {
     this.doc.touches++;
     this.attributes.set(name, value);
+    if (name === "id") this.doc.ids.add(this);
   }
 
   removeAttribute(name: string): void {
@@ -347,6 +358,17 @@ function parses(value: string): boolean {
   return quote === null && open.length === 0;
 }
 
+/** Whether `a` comes before `b` in the same tree, in document order. */
+function precedes(a: FakeNode, b: FakeNode): boolean {
+  const path = (n: FakeNode): FakeNode[] =>
+    n.parent ? [...path(n.parent), n] : [n];
+  const [pa, pb] = [path(a), path(b)];
+  if (pa[0] !== pb[0]) return false;
+  const at = pa.findIndex((n, i) => n !== pb[i]);
+  if (at < 0) return pa.length < pb.length;
+  return at < pb.length && pa[at]!.index < pb[at]!.index;
+}
+
 /** The part of an event that listeners read, with what they did to it. */
 export interface FakeEvent {
   readonly type: string;
@@ -569,5 +591,19 @@ export class FakeDocument implements HostDocument {
 
   createTextNode(data: string): FakeText {
     return new FakeText(data);
+  }
+
+  /** The elements ever given an id; one counts while it is in the document with it. */
+  readonly ids = new Set<FakeElement>();
+
+  /** As in a browser, the first in document order; trees apart, the first given it. */
+  getElementById(id: string): FakeElement | null {
+    const found = [...this.ids].filter((el) =>
+      el.connected && el.attributes.get("id") === id
+    );
+    return found.reduce<FakeElement | null>(
+      (first, el) => first && !precedes(el, first) ? first : el,
+      null,
+    );
   }
 }

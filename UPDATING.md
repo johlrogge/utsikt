@@ -55,6 +55,16 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.22.0
+
+- **Changed:**
+  - A modal makes named elements outside the root inert (#24): `renderer(root, doc, dispatch, { outside: ["nav", "status"] })` takes element ids. While a modal is open the renderer sets `inert` on them, and clears it when the last one closes, also if the page had set it: the renderer is their one owner, and they must stay the same nodes while a modal is open. A named id that is missing throws when a modal opens, after the modal has the focus. See "Dialogs and menus" in `README.md`.
+  - A column resizer (#36): a `div` takes `role: "separator"`, `aria-orientation` and `aria-valuenow`, `aria-valuemin` and `aria-valuemax` as numbers. See "Column resizer" in `README.md`: the pointer and the keys give data, and `update` clamps every width in one place.
+- **Breaks:**
+  - A project's own `HostDocument` needs `getElementById(id)`, giving an element with `inert`, or `null`. A browser's `document` has it.
+  - `tests/dom.ts`: `inert` is reflected as the attribute, and `getElementById` gives the first element in document order with that id.
+- **In your code:** a page whose root isn't the whole document passes `outside` in its `mount`.
+
 ### v0.21.0
 
 - **Changed:** long lists drawn in part (#40). `windowed(rows, window, row, gap)`, in the new `src/windowed.ts`, draws the rows near the viewport and the rows the page keeps, and one `gap` between runs, an `li` with `aria-hidden` keyed by the row after it. `rows` is anything with `length` and `slice`, which a readonly array is. `ul` gives `scroll`; `li` takes `aria-setsize` and `aria-posinset`. See "Long lists" in `README.md`. Row heights are fixed, one per list.
