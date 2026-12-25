@@ -297,8 +297,8 @@ export type Keys = "own";
 /** The tags that give `keydown`. */
 type Keyed = Giving<"keydown">;
 
-/** The tags that can be an overlay. */
-type Overlaid = "div" | "section";
+/** The tags that can be an overlay, a row such as the one being dragged among them. */
+type Overlaid = "div" | "section" | "li";
 
 type NodeOf =
   & HTMLElementTagNameMap

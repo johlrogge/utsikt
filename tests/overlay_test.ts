@@ -502,6 +502,7 @@ Deno.test("keyed: Esc closes, Tab moves in a modal only, wherever it is", () => 
 // Checked by `deno check`: each line stops compiling if the types get looser.
 export function typedOverlays(): void {
   h("section", { overlay: { kind: "menu", close: closed("s") } });
+  h("li", { overlay: { kind: "gesture", close: closed("row") } });
   const close = closed("");
   // @ts-expect-error a button is not an overlay
   h("button", { type: "button", overlay: { kind: "modal", close } });
