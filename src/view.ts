@@ -245,10 +245,16 @@ export type Style = { readonly [name: `--${string}`]: string };
 export type Tag = keyof Tags;
 
 /**
- * An element that takes the focus when a draw creates it, and its text selected too.
- * A draw that keeps it leaves the focus where it is.
+ * An element that takes the focus when a draw creates it, and its text selected too, or
+ * `{ when }` when a draw that keeps it finds the token changed. A draw that keeps it, its
+ * token the same, leaves the focus where it is. It is scrolled to the nearest edge.
  */
-export type Focus = "on-create" | "select-on-create";
+export type Focus = "on-create" | "select-on-create" | FocusWhen;
+
+/** A token from the state, such as a count of the times it asked. */
+export interface FocusWhen {
+  readonly when: Key;
+}
 
 /** The size of an element's content box, in CSS pixels. */
 export interface Size {
@@ -277,8 +283,9 @@ export interface Autoscroll<A extends Tagged> {
   readonly scrolled: (by: number) => A | null;
 }
 
-/** The tags that can take the focus when created. */
+/** The tags that can take the focus when created, and those that can take it on `when`. */
 type Focusable = "input" | "textarea" | "button";
+type Rows = "div" | "li";
 
 /**
  * The first `pointerdown` or `pointermove` that gives an action captures the pointer
@@ -328,7 +335,9 @@ export type Attrs<T extends Tag, A extends Tagged> =
       | undefined;
     /** Puts the element on top of the page, until the view leaves it out. */
     overlay?: (T extends Overlaid ? Overlay<A> : never) | undefined;
-    focus?: (T extends Focusable ? Focus : never) | undefined;
+    focus?:
+      | (T extends Focusable ? Focus : T extends Rows ? FocusWhen : never)
+      | undefined;
     capture?: (T extends Capturing ? Capture : never) | undefined;
     keys?: (T extends Keyed ? Keys : never) | undefined;
     watch?: Watch<A> | undefined;
