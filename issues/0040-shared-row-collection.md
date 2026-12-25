@@ -1,5 +1,5 @@
 ---
-status: doing
+status: done
 ---
 
 # A shared, copy-on-write collection for big lists
