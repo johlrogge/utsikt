@@ -578,6 +578,147 @@ The drop index is worked out, never stored: the dragged row's middle moves by ho
 - `touch-action: none` keeps a touch on the handle from scrolling the page. It doesn't apply to an inline element, so the handle is an `inline-block`.
 - `resized` tells the content box, so a row's padding, border and margin belong on an element inside it, and the list has no `gap`, or the heights fall short.
 
+## Column resizer
+
+A column's width is state too, and a resizer needs nothing more than [the pointer](#swipe-to-remove) and [keys a row owns](#keys-a-row-owns). It is a `div` with `role: "separator"`, in the Tab order with `tabindex: "0"`, that tells its width with `aria-valuenow` between `aria-valuemin` and `aria-valuemax`, as numbers. Its `pointerdown` captures the pointer and records where the press began and the width then; its moves change the width by how far the pointer went. Its keys step the width, and the width is written as a custom property on the list, for the CSS to lay out the columns:
+
+```ts
+type Action =
+  | { type: "resizeBegan"; pointerId: number; x: number }
+  | { type: "resizeMoved"; pointerId: number; x: number }
+  | { type: "resizeEnded"; pointerId: number }
+  | { type: "stepped"; by: number }
+  | { type: "resized"; width: number };
+interface Resize {
+  pointerId: number;
+  startX: number;
+  startWidth: number;
+}
+interface S {
+  width: number;
+  resize: Resize | null;
+  tracks: { id: string; title: string; artist: string }[];
+}
+
+const min = 80;
+const max = 400;
+const step = 10;
+const clamp = (width: number) => Math.min(max, Math.max(min, width));
+
+/** What each key does to the width; other keys keep their default. */
+const keyed: Record<string, Action> = {
+  ArrowLeft: { type: "stepped", by: -step },
+  ArrowRight: { type: "stepped", by: step },
+  Home: { type: "resized", width: min },
+  End: { type: "resized", width: max },
+};
+
+const tracks = (s: S): View<Action> =>
+  h(
+    "div",
+    { class: "tracks", style: { "--col-title": `${s.width}px` } },
+    h(
+      "div",
+      { class: "head" },
+      h("span", { id: "title-head" }, "Title"),
+      resizer(s),
+      h("span", {}, "Artist"),
+    ),
+    h(
+      "ul",
+      {},
+      s.tracks.map((t) =>
+        h(
+          "li",
+          { key: t.id },
+          h("span", {}, t.title),
+          h("span", {}, t.artist),
+        )
+      ),
+    ),
+  );
+
+function resizer(s: S): View<Action> {
+  const ended = ({ pointerId }: PointerEvent): Action => ({
+    type: "resizeEnded",
+    pointerId,
+  });
+  return h("div", {
+    class: "resizer",
+    role: "separator",
+    "aria-orientation": "vertical",
+    "aria-labelledby": "title-head",
+    "aria-valuenow": s.width,
+    "aria-valuemin": min,
+    "aria-valuemax": max,
+    tabindex: "0",
+    capture: "pointer",
+    keys: "own",
+    on: {
+      pointerdown: ({ button, pointerId, clientX: x }) =>
+        s.resize || button !== 0 ? null : { type: "resizeBegan", pointerId, x },
+      // Only the resize's pointer moves it: a hover, or another pointer, gives nothing
+      // and so captures nothing.
+      pointermove: ({ pointerId, clientX: x }) =>
+        s.resize?.pointerId === pointerId
+          ? { type: "resizeMoved", pointerId, x }
+          : null,
+      pointerup: ended,
+      pointercancel: ended,
+      lostpointercapture: ended,
+      keydown: ({ key }) => keyed[key] ?? null,
+    },
+  });
+}
+
+/** Every width, from the pointer and the keys alike, is clamped here. */
+const sized = (s: S, width: number): S => ({ ...s, width: clamp(width) });
+
+function update(s: S, a: Action): S {
+  switch (a.type) {
+    case "resized":
+      return sized(s, a.width);
+    case "stepped":
+      return sized(s, s.width + a.by);
+    case "resizeBegan": {
+      const resize = {
+        pointerId: a.pointerId,
+        startX: a.x,
+        startWidth: s.width,
+      };
+      return s.resize ? s : { ...s, resize };
+    }
+  }
+  // Only the pointer that began the resize moves or ends it.
+  const { resize } = s;
+  if (resize?.pointerId !== a.pointerId) return s;
+  switch (a.type) {
+    case "resizeMoved":
+      return sized(s, resize.startWidth + a.x - resize.startX);
+    case "resizeEnded":
+      return { ...s, resize: null };
+  }
+}
+```
+
+```css
+.head, .tracks li { display: grid; grid-template-columns: var(--col-title) 1fr; }
+.head { position: relative; }
+.resizer {
+  position: absolute; top: 0; bottom: 0; left: calc(var(--col-title) - 12px); width: 24px;
+  background: linear-gradient(var(--line), var(--line)) center / 2px 100% no-repeat;
+  cursor: col-resize; touch-action: none;
+}
+.resizer:focus-visible { outline: 2px solid var(--line); }
+```
+
+- `aria-valuenow` follows the width because both come from the same state: a move or a key changes `width`, and the next draw writes it to `--col-title` and to `aria-valuenow` together. A screen reader tells the new value as the keys change it.
+- The update clamps every width, in `sized`, from the pointer and from the keys alike, so the column never goes past `min` or `max`, and `aria-valuenow` stays between the two.
+- The keys give data, not widths: Left and Right a step, `stepped`, that the update adds to the width in the state, and Home and End `min` and `max`. So a held key, whose presses may come before the next draw, loses no step. Every other key gives `null`, so Tab and the rest keep their default. With `keys: "own"`, the keys that act stop their default, such as Home scrolling the page. A separator with `"aria-orientation": "horizontal"`, between rows, takes Up and Down instead.
+- Only a press of the main button resizes, and a second pointer is ignored. `pointerup`, `pointercancel` and a lost capture end the resize where it is.
+- A move by any pointer but the resize's gives `null`, so a hovering mouse draws nothing, and a second finger that slides over the resizer isn't captured.
+- `touch-action: none` keeps a touch on the resizer from scrolling the page. The resizer is out of the grid, a 24px wide target for a finger centred on the column's edge, with a 2px line drawn in its middle, so the head's columns line up with the rows'.
+
 ## Big lists: keep rows stable
 
 Each draw calls every view function and compares every attribute with its node. For a list of thousands of rows, `memo(tag, key, template, data)` skips a row whose `template` and `data` are the same references, `===`, as in the draw before: the template isn't called, and nothing under the row is read or written. Otherwise it calls `template(data)` and patches as usual. The row is matched by its tag and key, as a plain element with that key, and the template must return an element of that tag, or it is a type error. The match leaves out an overlay on the template's root: a plain `div` that opens as a menu or a modal is a new node, but a memo's root keeps its node. So put a menu or a modal on an element inside the row, not on its root:
