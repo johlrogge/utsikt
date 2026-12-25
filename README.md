@@ -110,6 +110,8 @@ When the view has it, utsikt:
 - in a `menu`, gives `close` on a click outside it: right after the action of the element clicked, or at once when it has none, so a page that stops the click, as a drag handle may, doesn't keep the menu open;
 - when the view leaves it out, gives the focus back to the element that had it when it opened, if the focus was inside.
 
+A `gesture`, such as `{ kind: "gesture", close: { type: "dragCancelled" } }` on the row being dragged while the drag lasts, only gives its `close` on Esc when it is the top overlay: it keeps its node, so a captured pointer stays captured, moves no focus, keeps no Tab inside and doesn't close on a click outside.
+
 A click on the button that opens a menu comes before the click outside, so closing must be safe to do twice. utsikt hears Esc last, at the document, and doesn't stop it: a listener of the page that must not act on it ignores Esc while its state has an overlay open. The renderer listens on the document only while an overlay is open, so a page that you drop leaves nothing behind; draw it empty first if an overlay may be open. How an overlay looks, and its backdrop, belong to the page's CSS; utsikt draws none.
 
 ### Placing a menu
