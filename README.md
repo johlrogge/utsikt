@@ -191,9 +191,13 @@ A file field has no `value`, since browsers throw on writing one. To clear its c
 
 `div`, `li`, `ul`, `ol`, `span` and `button` give `pointerdown`, `pointermove`, `pointerup`, `pointercancel` and `lostpointercapture`. A handler reads the event's `clientX`, `clientY`, `pointerType` and `pointerId`, and its own `currentTarget`'s `getBoundingClientRect()`, never another node. With `capture: "pointer"`, the first `pointerdown` or `pointermove` whose handler gives an action captures the pointer on the element, before the action, so its moves come there even outside it, and even if the action takes the element away. A pointer the element holds already is left as it is, and so is one that presses nothing, such as a hovering mouse. An element that loses the pointer to another gets `lostpointercapture`, which bubbles. One that gives `null` leaves the pointer as the browser has it: a touch stays captured by the element it began on, such as a button inside the row, and a mouse by none.
 
-A gesture is state. The swipe holds `{ id, pointerId, startX, startY, dx, scrolling }`, where `id` is `null` until a row takes the swipe, and `swiped` is true from a swipe's end to the next `pointerdown`. The list hears the press, the end and the moves, and captures nothing; a row takes the swipe, and the finger, once it moves 10px to the left, more than down. So a swipe starts anywhere in the row, on its button too, and a tap stays the button's click:
+A gesture is state. The swipe holds `{ pointerId, startX, startY, dx, by }`, where `by` is what has the touch: `null` at first, then `{ row }` when a row takes it as a swipe, or `"scroll"` for good, and `swiped` is true from a swipe's end to the next `pointerdown`. The list hears the press, the end and the moves, and captures nothing; a row takes the swipe, and the finger, once it moves 10px to the left, more than down. So a swipe starts anywhere in the row, on its button too, and a tap stays the button's click:
 
 ```ts
+// The row that has the touch, if one has.
+const rowOf = ({ swipe }: S): string | null =>
+  swipe?.by && swipe.by !== "scroll" ? swipe.by.row : null;
+
 const list = (s: S): View<Action> =>
   h("ul", {
     class: "tracks",
@@ -205,9 +209,9 @@ const list = (s: S): View<Action> =>
           : s.swiped
           ? { type: "pressed" }
           : null,
-      // Past 10px more down than across, while no row has it, the touch is a scroll.
+      // Past 10px more down than across, while nothing has it, the touch is a scroll.
       pointermove: ({ pointerId, clientX: x, clientY: y }) =>
-        s.swipe?.pointerId === pointerId && s.swipe.id === null &&
+        s.swipe?.pointerId === pointerId && s.swipe.by === null &&
           Math.abs(y - s.swipe.startY) >
             Math.max(10, Math.abs(x - s.swipe.startX))
           ? { type: "scrolled", pointerId }
@@ -231,13 +235,13 @@ const track = (s: S, t: Track): View<Action> =>
       key: t.id,
       class: "track",
       capture: "pointer",
-      style: { "--swipe-dx": `${s.swipe?.id === t.id ? s.swipe.dx : 0}px` },
+      style: { "--swipe-dx": `${rowOf(s) === t.id ? s.swipe?.dx : 0}px` },
       on: {
-        // Past 10px more to the left than down, the row takes the swipe, and captures
-        // the finger, unless the touch is a scroll.
+        // Past 10px more to the left than down, while nothing has it, the row takes
+        // the touch, and captures the finger.
         pointermove: ({ pointerId, clientX: x, clientY: y }) =>
-          s.swipe?.pointerId === pointerId && (s.swipe.id === t.id ||
-              !s.swipe.scrolling &&
+          s.swipe?.pointerId === pointerId && (rowOf(s) === t.id ||
+              s.swipe.by === null &&
                 s.swipe.startX - x > Math.max(10, Math.abs(y - s.swipe.startY)))
             ? { type: "swipeMoved", id: t.id, pointerId, x }
             : null,
@@ -259,35 +263,30 @@ function update(s: S, a: Action): S {
   // the capture went with it.
   if (a.type === "removed") {
     const tracks = s.tracks.filter((t) => t.id !== a.id);
-    return { ...s, tracks, swipe: s.swipe?.id === a.id ? null : s.swipe };
+    return { ...s, tracks, swipe: rowOf(s) === a.id ? null : s.swipe };
   }
   if (a.type === "touched") {
     const { pointerId, x: startX, y: startY } = a;
-    const swipe = {
-      id: null,
-      pointerId,
-      startX,
-      startY,
-      dx: 0,
-      scrolling: false,
-    };
+    const swipe = { pointerId, startX, startY, dx: 0, by: null };
     return s.swipe ? s : { ...s, swiped: false, swipe };
   }
-  // Only the finger that began the swipe moves it.
+  // Only the finger that began the swipe moves it, and only what has it, or nothing yet.
   const { swipe } = s;
   if (swipe?.pointerId !== a.pointerId) return s;
+  const row = rowOf(s);
   switch (a.type) {
     case "swipeMoved": {
+      if (swipe.by !== null && row !== a.id) return s;
       const dx = Math.min(0, a.x - swipe.startX);
-      return { ...s, swipe: { ...swipe, id: a.id, dx } };
-    }
-    case "swipeEnded": {
-      const gone = -swipe.dx > a.width / 3;
-      const tracks = s.tracks.filter((t) => !gone || t.id !== swipe.id);
-      return { ...s, tracks, swipe: null, swiped: swipe.id !== null };
+      return { ...s, swipe: { ...swipe, by: { row: a.id }, dx } };
     }
     case "scrolled":
-      return { ...s, swipe: { ...swipe, scrolling: true } };
+      return swipe.by ? s : { ...s, swipe: { ...swipe, by: "scroll" } };
+    case "swipeEnded": {
+      const gone = -swipe.dx > a.width / 3;
+      const tracks = s.tracks.filter((t) => !gone || t.id !== row);
+      return { ...s, tracks, swipe: null, swiped: row !== null };
+    }
     case "swipeDropped":
       return { ...s, swipe: null };
   }
@@ -298,7 +297,7 @@ function update(s: S, a: Action): S {
 .track { touch-action: pan-y; translate: var(--swipe-dx) 0; }
 ```
 
-Only a touch swipes. A mouse gives nothing, so it neither captures nor draws, except a press after a swipe, which ends `swiped` so that its click opens. A second finger is ignored until the first is up. A move carries where the finger is, not how far it went, so a move that comes before the draw loses nothing, and one that comes before the draw of the press gives `null` and captures nothing, until the next one. Past a third of the list's width, the end removes the row; short of it, the row snaps back. When the row takes the finger, the button's `lostpointercapture` bubbles to the row and the list, which don't listen for it, so the swipe goes on. A row removed during its swipe, by a `removed` from elsewhere, takes the swipe with it, or no later touch could start one. `touch-action: pan-y` leaves a vertical move to the browser, which scrolls and gives `pointercancel`, and that drops the swipe. When the list can't scroll, the browser cancels nothing, so the list marks the touch as a scroll itself: a move past 10px from the press, more down than across, while no row has the touch, sets `scrolling`, and no row takes the touch after that, however far it goes to the side. The row's own test, more to the left than down, keeps a first move down and to the left from being taken before the list sees it. The scroll ends with the touch, as a swipe does. The browser may still give a click after a swipe, and the state ignores it until the next `pointerdown`; a tap that drifts by 10px or less captures nothing, so its click opens.
+Only a touch swipes. A mouse gives nothing, so it neither captures nor draws, except a press after a swipe, which ends `swiped` so that its click opens. A second finger is ignored until the first is up. A move carries where the finger is, not how far it went, so a move that comes before the draw loses nothing, and one that comes before the draw of the press gives `null` and captures nothing, until the next one. Past a third of the list's width, the end removes the row; short of it, the row snaps back. When the row takes the finger, the button's `lostpointercapture` bubbles to the row and the list, which don't listen for it, so the swipe goes on. A row removed during its swipe, by a `removed` from elsewhere, takes the swipe with it, or no later touch could start one. `touch-action: pan-y` leaves a vertical move to the browser, which scrolls and gives `pointercancel`, and that drops the swipe. When the list can't scroll, the browser cancels nothing, so the list marks the touch as a scroll itself: a move past 10px from the press, more down than across, while nothing has the touch, makes `by` `"scroll"`, and no row takes the touch after that, however far it goes to the side. The row's own test, more to the left than down, keeps a first move down and to the left from being taken before the list sees it. The update decides who has the touch, since the views only know the last draw: two moves before a draw can give a `scrolled` and then a `swipeMoved`, or the other way round, and the update takes the first and ignores the second. A late `swipeMoved` still captures the finger on the row, which changes nothing: the row draws no swipe, and the end still bubbles to the list. The views' tests only save actions, so a scroll gives `scrolled` once. The scroll ends with the touch, as a swipe does. The browser may still give a click after a swipe, and the state ignores it until the next `pointerdown`; a tap that drifts by 10px or less captures nothing, so its click opens.
 
 ## Keys a row owns
 
