@@ -55,6 +55,14 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.24.0
+
+- **Changed:** drag autoscroll on a page that scrolls (#50): `autoscroll: { edge, scrolled, scrolls: "page" }` scrolls the window while the pointer is within `edge` px of the viewport's top or bottom, and gives `scrolled(by)` as for an element. `"self"`, the default, scrolls the element as before. One dragged list with `"page"` at a time. See "Autoscroll" in `README.md`.
+- **Breaks:**
+  - A project's own `viewport` on its `HostDocument` needs `scrollY` and `scrollTo(x, y)` too. A browser's `window` has them.
+  - `tests/dom.ts`: `getBoundingClientRect` gives a rect whose sides are getters, as a browser's `DOMRect`, so a spread of it gives nothing: read its sides by name. `doc.viewport` has `scrollTo` and `pageHeight`, endless unless set, and fires `scroll` only when the page moved.
+- **In your code:** a list in a page that scrolls (see v0.23.0) gives its drag's `autoscroll` `scrolls: "page"`.
+
 ### v0.23.0
 
 - **Changed:**
