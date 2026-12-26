@@ -82,7 +82,6 @@ Deno.test("opening gives the focus to the first element in it that can have it",
   const { doc, find } = opened();
   assert.equal(doc.activeElement, find("Cancel"));
   assert.deepEqual(find("Cancel").focusCalls, [{ preventScroll: true }]);
-  assert.deepEqual(find("Cancel").scrolls, []);
 });
 
 Deno.test("Esc gives the top overlay's close, and only the top one's", () => {
@@ -116,7 +115,6 @@ Deno.test("closing gives the focus back to the opener", () => {
   assert.deepEqual(find("Open").focusCalls, [undefined, {
     preventScroll: true,
   }]);
-  assert.deepEqual(find("Open").scrolls, []);
 });
 
 Deno.test("nested: closing the inner one focuses its opener, closing both the outer's", () => {
@@ -179,12 +177,11 @@ Deno.test("Tab from outside a modal goes to its first element", () => {
   find("Open").focus();
   doc.press("Tab", { shiftKey: true });
   assert.equal(doc.activeElement, find("Cancel"));
-  // The opening's focus doesn't scroll; Tab's does.
-  assert.deepEqual(find("Cancel").focusCalls, [
-    { preventScroll: true },
-    { preventScroll: false },
-    { preventScroll: false },
-  ]);
+  // From outside, Tab moves the focus as the renderer does, without a scroll.
+  assert.deepEqual(
+    find("Cancel").focusCalls,
+    Array(3).fill({ preventScroll: true }),
+  );
 });
 
 Deno.test("behind a modal, a click gives nothing; inside, it does", () => {

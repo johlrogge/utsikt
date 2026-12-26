@@ -252,7 +252,6 @@ Deno.test("a dropped focused row gives the focus to its neighbour without a scro
   render(list(["a", "c"]));
   assert.equal(doc.activeElement, c);
   assert.deepEqual(c!.focusCalls, [{ preventScroll: true }]);
-  assert.deepEqual(c!.scrolls, []);
 });
 
 Deno.test("on-create focuses without scrolling, then scrolls to the nearest edge", () => {

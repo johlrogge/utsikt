@@ -110,7 +110,7 @@ When the view has it, utsikt:
 - in a `menu`, gives `close` on a click outside it: right after the action of the element clicked, or at once when it has none, so a page that stops the click, as a drag handle may, doesn't keep the menu open;
 - when the view leaves it out, gives the focus back to the element that had it when it opened, if the focus was inside.
 
-Both moves of the focus, into the overlay and back to its opener, use `preventScroll`, so the page stays where it is drawn. Tab in a modal moves the focus as the browser's own Tab does, scroll and all.
+Both moves of the focus, into the overlay and back to its opener, use `preventScroll`, so the page stays where it is drawn. Tab between the elements of a modal moves the focus as the browser's own Tab does, scroll and all.
 
 A `gesture`, such as `{ kind: "gesture", close: { type: "dragCancelled" } }` on the row being dragged while the drag lasts, only gives its `close` on Esc when it is the top overlay: it keeps its node, so a captured pointer stays captured, moves no focus, keeps no Tab inside and doesn't close on a click outside.
 
