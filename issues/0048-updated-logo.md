@@ -10,5 +10,6 @@ The new mark closes the frame around the water, and has no "utsikt" word under i
 
 ## Done when
 
-- `site/logo.jpg` is the new preview, used as is in the README's head and the site's header.
-- `site/favicon.png` is the new mark cropped to 64×64.
+- `site/logo.png` is the full-size file (1536×1024) the operator then put in the repo, in place of the preview, in the README's head and the site's header (question 1207: "Full").
+- `site/favicon.png` is the whole mark scaled to 64×64, not cropped into (question 1207). The black around the mark is trimmed to a square.
+- No "utsikt" word beside the mark in the site's header (question 1207: no).

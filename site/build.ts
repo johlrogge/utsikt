@@ -7,7 +7,7 @@ import type { Entry, Module } from "./data.js";
 const dist = "site/dist";
 /** Files in site/ that are not part of the page. */
 const tools = new Set(["build.ts", "serve.ts", "data.ts"]);
-const statics = ["index.html", "site.css", "logo.jpg", "favicon.png"];
+const statics = ["index.html", "site.css", "logo.png", "favicon.png"];
 /** The files the page shows the source of. */
 const shown = [
   "host.ts",
