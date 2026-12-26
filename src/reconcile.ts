@@ -14,6 +14,7 @@ import {
   type Tagged,
   toggles,
   type View,
+  type Viewport,
 } from "./view.js";
 
 /** The part of the DOM the reconciler uses. */
@@ -322,8 +323,8 @@ export function renderer<A extends Tagged>(
     }
     scrolls();
   }
-  // The elements whose view has `viewport`, each told in the frame after it starts, and
-  // all in the frame after the window scrolls or resizes, heard only while one watches.
+  // The elements whose view has `viewport`, all measured in the frame after a draw, a
+  // scroll or a resize of the window, which is heard only while one watches.
   // The window is found when the first element watches, or a page autoscroll scrolls,
   // so that a host without one, such as deno, fails only then. The scroller an
   // autoscroll moves is the element's or the window's.
@@ -343,33 +344,37 @@ export function renderer<A extends Tagged>(
       return { top: 0, bottom: page.innerHeight, at: () => page.scrollY, to };
     },
   };
-  const viewing = new Set<MountedElement<A>>();
-  let due = new Set<MountedElement<A>>();
-  const onViewport = () => tell(viewing);
+  // Each element with the place it was last told, so that it is told only a change:
+  // a draw after its action measures the same, and tells nothing.
+  const viewing = new Map<MountedElement<A>, Viewport | null>();
+  let due = false;
   const hear = toggled(() => viewport(), [
-    ["scroll", onViewport, { passive: true }],
-    ["resize", onViewport, { passive: true }],
+    ["scroll", tell, { passive: true }],
+    ["resize", tell, { passive: true }],
   ]);
   function viewed(mounted: MountedElement<A>, on: boolean): void {
     if (on === viewing.has(mounted)) return;
-    if (on) viewing.add(mounted);
+    if (on) viewing.set(mounted, null);
     else viewing.delete(mounted);
     hear(viewing.size > 0);
-    if (on) tell([mounted]);
   }
-  function tell(some: Iterable<MountedElement<A>>): void {
-    if (due.size === 0) frame(viewFrame);
-    for (const mounted of some) due.add(mounted);
+  function tell(): void {
+    if (due || viewing.size === 0) return;
+    due = true;
+    frame(viewFrame);
   }
-  // A dropped or removed element's `watch` has no `viewport`, so it gives nothing.
+  // An action may draw away an element that comes later in the frame, or add one: the
+  // map's iteration skips the one and tells the other in this frame.
   function viewFrame(): void {
-    const told = due;
-    due = new Set();
-    for (const { node, watch } of told) {
-      const action = watch?.viewport?.({
-        top: -node.getBoundingClientRect().top,
+    due = false;
+    for (const [mounted, last] of viewing) {
+      const place = {
+        top: -mounted.node.getBoundingClientRect().top,
         height: viewport().innerHeight,
-      });
+      };
+      if (last?.top === place.top && last.height === place.height) continue;
+      viewing.set(mounted, place);
+      const action = mounted.watch?.viewport?.(place);
       if (action) dispatch(action);
     }
   }
@@ -388,6 +393,7 @@ export function renderer<A extends Tagged>(
     stack = kept;
     listen(stack.length > 0);
     scrolls();
+    tell();
     moveFocus(draw, dropped);
     // After the focus, so that a missing id leaves the modal with it.
     inert(trapping() !== undefined);

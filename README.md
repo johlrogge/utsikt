@@ -838,7 +838,7 @@ Rows of measured heights, fetching rows by range, find in page over rows not dra
 
 ## A long list in a page that scrolls
 
-When the page scrolls, not the list, `watch.viewport` gives `windowed` its `top` and `height`. It tells `{ top, height }`: how far the viewport's top is below the element's top, `-rect.top` of its bounding rect, and the window's `innerHeight`. Above the list, `top` is negative, and `windowed` keeps it between 0 and the end. It comes in the frame after the element starts watching, as a new node or with `viewport` put back, and then once a frame after the window scrolls or resizes, however many events came, one action per watching element. It may give `null`. The renderer hears the window's `scroll`, passive, and `resize` only while an element watches:
+When the page scrolls, not the list, `watch.viewport` gives `windowed` its `top` and `height`. It tells `{ top, height }`: how far the viewport's top is below the element's top, `-rect.top` of its bounding rect, and the window's `innerHeight`. Above the list, `top` is negative, and `windowed` keeps it between 0 and the end. Each watching element is measured in the frame after a draw, and in the frame after the window scrolls or resizes, once however many draws and events came, one rect read per element. It is told only when its `top` or `height` changed since it was last told, so the draw after its action tells nothing, and a scroll that leaves it where it was neither. An element that starts watching, as a new node or with `viewport` put back, is told anew. It may give `null`. The renderer hears the window's `scroll`, passive, and `resize` only while an element watches:
 
 ```ts
 const list = (s: State) =>
@@ -854,7 +854,7 @@ const list = (s: State) =>
   ));
 ```
 
-The list has no `overflow-y` and no `scroll` listener of its own; the rest of [Long lists](#long-lists), `keep`, the focus and the CSS of the rows, holds as it is. A sticky header covers the viewport's top, so the rows under it are drawn but hidden: `update` adds the header's height to `top`, or the overscan covers it. Only a scroll or a resize of the window is heard: when the list moves without one, as when content above it changes height, the next action comes with the next scroll or resize. Where there is no window, as in deno, an element that watches throws unless the `HostDocument` gives its own `viewport`, as `tests/dom.ts` does: there `doc.viewport.scroll(y)` and `doc.viewport.resize(height)` play the window's part, an element's `rect` is its place in the page, and `doc.tick()` runs the frame.
+The list has no `overflow-y` and no `scroll` listener of its own; the rest of [Long lists](#long-lists), `keep`, the focus and the CSS of the rows, holds as it is. A sticky header covers the viewport's top, so the rows under it are drawn but hidden: `update` adds the header's height to `top`, or the overscan covers it. When content above the list changes height in a draw, the list is told its new `top` in the next frame. A change without a draw is not heard, such as an image that loads above the list: the overscan covers it, or the page draws when it loads. Where there is no window, as in deno, an element that watches throws unless the `HostDocument` gives its own `viewport`, as `tests/dom.ts` does: there `doc.viewport.scroll(y)` and `doc.viewport.resize(height)` play the window's part, an element's `rect` is its place in the page, and `doc.tick()` runs the frame.
 
 ## Use it in a project
 
