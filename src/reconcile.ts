@@ -195,6 +195,10 @@ export function renderer<A extends Tagged>(
   let opened: Open<A>[] = [];
   // The elements that ask for the focus in this draw, in document order.
   let asking: { node: HostElement; select: boolean }[] = [];
+  // Every `when` token drawn, so that a row drawn again with an old one doesn't ask.
+  // Until a first draw is done, nothing that it creates asks.
+  const seen = new Set<FocusWhen["when"]>();
+  let first = true;
   // Counts the draws, so that one that a blur started inside another can be told.
   let draws = 0;
   // The events that a node's own listener turned into an action.
@@ -376,6 +380,7 @@ export function renderer<A extends Tagged>(
     opened = [];
     asking = [];
     patchChildren(top, views);
+    first = false;
     const { kept, dropped } = closed(
       stack,
       (e) => root.contains(e.mounted.node) && e.mounted.overlay !== undefined,
@@ -537,10 +542,12 @@ export function renderer<A extends Tagged>(
     if (view.overlay && !element.overlay) open(element, view.overlay);
     element.overlay = view.overlay;
     // Before the children, so in document order. A new element asks with `on-create`,
-    // and one that a draw keeps when its `when` changed.
+    // or with a `when` never drawn before; a kept one when its `when` changed.
     const when = whenOf(view.focus);
+    const fresh = when !== undefined && !seen.has(when);
+    if (when !== undefined) seen.add(when);
     const asks = created
-      ? typeof view.focus === "string"
+      ? typeof view.focus === "string" || (fresh && !first)
       : when !== undefined && when !== whenOf(element.focus);
     const select = view.focus === "select-on-create";
     if (asks) asking.push({ node: element.node, select });

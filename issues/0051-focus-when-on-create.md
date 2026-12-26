@@ -1,5 +1,5 @@
 ---
-status: doing
+status: done
 ---
 
 # Focus from the state on a row the draw creates
@@ -18,3 +18,9 @@ This changes a rule of #46 (focus from the state), which the operator decided: n
 ## Done when
 
 - A step of the focus to an undrawn row, by paging or in a windowed list, focuses it in the draw that creates it, tested in the fake DOM.
+
+## Built
+
+The README's long list keeps only the focused and the dragged row now; `tests/windowed_test.ts` follows it, and its Home, PageUp, PageDown and End tests focus rows the key's draw creates. Two tests of #46 that encoded "a new element doesn't ask" now use a token drawn before.
+
+Changed in review (the operator, question 1270): the renderer remembers every token it has drawn, not only the last draw's, so rows a filter or a tab hid for a while come back without taking the focus. A created element asks when its token was never drawn; until a first draw is done, none asks. Tokens are noted where an element is drawn, so a memo skip needs nothing: its tokens were noted when it was drawn. A draw that throws keeps the tokens it noted: those elements were drawn. Cost: +9 −2 in src/reconcile.ts.
