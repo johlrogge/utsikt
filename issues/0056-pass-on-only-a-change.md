@@ -21,4 +21,7 @@ Root cause of #53 (no draw when update keeps the state), found with the operator
 
 ## Cost
 
-- src/reconcile.ts: +31 lines (43 added, 12 removed): the record and repair of typed fields, and the `wrote` flag for the measure. `checked` is not covered: utsikt has no checkbox yet.
+- src/reconcile.ts: +41 lines (52 added, 11 removed).
+- A field whose `input` gave an action is written back to its last drawn value at the end of the next draw, so the restore is part of the draw, whatever the schedule. An `input` that gives no action is written back at once. The same views as the last completed draw skip the reconcile, as `memo` does, and only write the fields back.
+- A draw measures the viewport only when it wrote, created, moved or removed a node, or scrolled a focused one into view. A page autoscroll measures in the frame it scrolled.
+- Not covered: `checked`, since utsikt has no checkbox yet; a field with no `input` action, such as one that commits on `change`, keeps the user's text until a draw writes it.

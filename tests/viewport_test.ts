@@ -387,8 +387,8 @@ Deno.test("a shift each frame, with an update that keeps the state, gives one ac
     doc.tick();
   }
   assert.equal(updates, 1);
-  assert.equal(draws(), 1);
-  assert.deepEqual(doc.frames, [], "no draw, and no measure after it");
+  assert.equal(draws(), 2, "the same screen, once");
+  assert.deepEqual(doc.frames, [], "which writes nothing and measures nothing");
 });
 
 Deno.test("a draw measures the viewport only when it changed something", () => {
@@ -413,4 +413,18 @@ Deno.test("a draw measures the viewport only when it changed something", () => {
     top: -20,
     height: 0,
   });
+});
+
+Deno.test("a draw that only scrolls a focused field into view measures", () => {
+  const { doc, render } = setup();
+  const page = (when: number) => [
+    h("input", { name: "n", value: "", focus: { when } }),
+    watched("a"),
+  ];
+  render(page(1));
+  doc.tick();
+  render(page(1));
+  assert.deepEqual(doc.frames, []);
+  render(page(2));
+  assert.equal(doc.frames.length, 1);
 });

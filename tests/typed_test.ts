@@ -5,7 +5,7 @@ import { renderer } from "../src/reconcile.ts";
 import { memo, type View, viewsOf } from "../src/view.ts";
 import { FakeDocument } from "./dom.ts";
 
-type Action = { type: "typed"; text: string };
+type Action = { type: "typed"; text: string } | { type: "seen" };
 const h = viewsOf<Action>();
 
 const typed = (e: { currentTarget: { value: string } }): Action => ({
@@ -16,67 +16,91 @@ const typed = (e: { currentTarget: { value: string } }): Action => ({
 const field = (value: string): View<Action> =>
   h("input", { name: "name", value, on: { input: typed } });
 
-// The real wiring, with a name of at most three letters: a longer one is refused.
-function started(view: (name: string) => View<Action>[]) {
+// A name of at most three letters: a longer one is refused.
+const app = (
+  view: (name: string) => View<Action>[],
+): App<string, Action, never, View<Action>[]> => ({
+  init: { state: "abc", effects: [] },
+  update: (s, a) => ({
+    state: a.type === "typed" && a.text.length <= 3 ? a.text : s,
+    effects: [],
+  }),
+  view,
+});
+
+// The real wiring, or, with `own`, the app on a frame of its own beside the renderer's.
+function started(view: (name: string) => View<Action>[], own = false) {
   const doc = new FakeDocument();
   const root = doc.createElement("main");
   const queue = frames(doc.frame.bind(doc));
   let draws = 0;
-  const app: App<string, Action, never, View<Action>[]> = {
-    init: { state: "abc", effects: [] },
-    update: (s, { text }) => ({
-      state: text.length > 3 ? s : text,
-      effects: [],
-    }),
-    view,
-  };
-  start(app, {
+  start(app(view), {
     mount: (dispatch) => {
-      const draw = renderer(root, doc, dispatch, { frames: queue });
+      const draw = renderer(root, doc, dispatch, own ? {} : { frames: queue });
       return (views) => void (draws++, draw(views));
     },
     run: () => {},
-    schedule: queue.draw,
+    schedule: own ? (draw) => doc.frame(draw) : queue.draw,
   });
   doc.tick();
   return { doc, root, draws: () => draws };
 }
 
-Deno.test("a field without a draw shows its view again in the next frame", () => {
+Deno.test("an input that gives no action is undone at once", () => {
   const doc = new FakeDocument();
   const root = doc.createElement("main");
   const render = renderer<Action>(root, doc, () => {});
-  render([field("a"), h("textarea", { name: "note", value: "b" })]);
+  render([h("input", { name: "n", value: "a", on: { input: () => null } })]);
   const [input] = root.all("input");
-  const [note] = root.all("textarea");
   input!.type("ax");
-  note!.type("bx");
-  assert.equal(input!.value, "ax");
-  assert.equal(doc.frames.length, 1, "one frame for both");
-  doc.tick();
   assert.equal(input!.value, "a");
-  assert.equal(note!.value, "b", "a field without a handler too");
   assert.deepEqual(doc.frames, []);
 });
 
-Deno.test("a refused keystroke is undone in the next frame, with no draw", () => {
+Deno.test("a refused keystroke is undone by the draw of the same views", () => {
   const { doc, root, draws } = started((name) => [field(name)]);
   const [input] = root.all("input");
   input!.type("abcd");
+  assert.equal(input!.value, "abcd");
   doc.tick();
   assert.equal(input!.value, "abc");
-  assert.equal(draws(), 1);
+  assert.equal(draws(), 2);
+  assert.deepEqual(
+    doc.frames,
+    [],
+    "a draw that writes only the field measures nothing",
+  );
 });
 
-Deno.test("an accepted keystroke is drawn, and not written over", () => {
-  const { doc, root, draws } = started((name) => [field(name)]);
+Deno.test("an accepted keystroke is not written over, on any schedule", () => {
+  // The watcher keeps a renderer frame pending ahead of the app's draw.
+  const watched = h("ul", { watch: { viewport: () => ({ type: "seen" }) } });
+  for (const own of [false, true]) {
+    const { doc, root } = started((name) => [field(name), watched], own);
+    const [input] = root.all("input");
+    const writes = input!.valueWrites;
+    assert.notDeepEqual(doc.frames, []);
+    input!.type("ab");
+    doc.tick();
+    doc.tick();
+    assert.equal(input!.value, "ab");
+    assert.equal(
+      input!.valueWrites,
+      writes,
+      "the user's text is left as it is",
+    );
+  }
+});
+
+Deno.test("a refused and then an accepted keystroke in one frame keep the last", () => {
+  const { doc, root } = started((name) => [field(name)]);
   const [input] = root.all("input");
   const writes = input!.valueWrites;
-  input!.type("ab");
+  input!.type("abcd");
+  input!.type("abx");
   doc.tick();
-  assert.equal(input!.value, "ab");
-  assert.equal(draws(), 2);
-  assert.equal(input!.valueWrites, writes, "the user's text is left as it is");
+  assert.equal(input!.value, "abx");
+  assert.equal(input!.valueWrites, writes);
 });
 
 Deno.test("a refused keystroke in a row that memo skips is undone too", () => {
@@ -90,4 +114,26 @@ Deno.test("a refused keystroke in a row that memo skips is undone too", () => {
   doc.tick();
   assert.equal(root.all("p")[0]!.text, "xyz", "drawn, with the row skipped");
   assert.equal(input!.value, "abc");
+});
+
+Deno.test("a field that commits on change keeps its text until a draw writes it", () => {
+  const doc = new FakeDocument();
+  const root = doc.createElement("main");
+  const render = renderer<Action>(root, doc, () => {});
+  const page = (note: string) => [
+    h("input", { name: "n", value: "a", on: { change: typed } }),
+    h("p", {}, note),
+  ];
+  const views = page("1");
+  render(views);
+  const [input] = root.all("input");
+  input!.type("ax");
+  render(views);
+  assert.equal(input!.value, "ax", "the same views write nothing");
+  render(page("2"));
+  assert.equal(
+    input!.value,
+    "a",
+    "a new draw writes the state, as every draw does",
+  );
 });

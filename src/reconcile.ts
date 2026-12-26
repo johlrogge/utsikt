@@ -316,16 +316,20 @@ export function renderer<A extends Tagged>(
     }
   }
   // An action may draw away, or change, an element that comes later in the frame.
+  // A page it scrolled is measured in the same frame, so the step is drawn before paint.
   function scrollFrame(): void {
     requested = false;
+    let paged = false;
     for (const mounted of [...scrolling.keys()]) {
       const view = scrolling.get(mounted);
       if (!view || pointerY === null) continue;
       const scroller = scrollers[view.scrolls ?? "self"](mounted.node);
       const by = scrollBy(scroller, view.edge, pointerY);
       const action = by === 0 ? null : view.scrolled(by);
+      if (by !== 0 && view.scrolls === "page") paged = true;
       if (action) dispatch(action);
     }
+    if (paged) measure();
     scrolls();
   }
   // The elements whose view has `viewport`, all measured in the frame after a draw, a
@@ -373,6 +377,9 @@ export function renderer<A extends Tagged>(
   // map's iteration skips the one and tells the other in this frame.
   function viewFrame(): void {
     due = false;
+    measure();
+  }
+  function measure(): void {
     for (const [mounted, last] of viewing) {
       const place = {
         top: -mounted.node.getBoundingClientRect().top,
@@ -384,21 +391,22 @@ export function renderer<A extends Tagged>(
       if (action) dispatch(action);
     }
   }
-  // The fields that the user typed in. In the frame after, once a draw of that frame
-  // has run, each gets the value of the view it was last drawn from: a draw that the
-  // app skips, or a row that `memo` skips, still shows the state.
+  // The fields whose `input` gave an action. The next draw ends by giving each the
+  // value of the view it was last drawn from, so that a row that `memo` skips, or the
+  // same views drawn again, still shows the state.
   const typed = new Set<MountedElement<A>>();
-  function edited(mounted: MountedElement<A>): void {
-    if (typed.size === 0) frame(restore);
-    typed.add(mounted);
-  }
   function restore(): void {
-    for (const { node, attrs } of typed) {
-      if (Object.hasOwn(attrs, "value")) writeAttr(node, "value", attrs.value);
-    }
+    for (const mounted of typed) restoreOne(mounted);
     typed.clear();
   }
+  function restoreOne({ node, attrs }: MountedElement<A>): void {
+    if (Object.hasOwn(attrs, "value")) writeAttr(node, "value", attrs.value);
+  }
+  // The views of the last draw that was done, which the same views skip, as `memo` does.
+  let done: readonly View<A>[] | null = null;
   return (views) => {
+    if (views === done) return restore();
+    done = null;
     const draw = ++draws;
     wrote = false;
     trail = [];
@@ -418,6 +426,8 @@ export function renderer<A extends Tagged>(
     moveFocus(draw, dropped);
     // After the focus, so that a missing id leaves the modal with it.
     inert(trapping() !== undefined);
+    restore();
+    done = views;
   };
 
   // One move of the focus per draw, since each move gives the element it leaves a blur,
@@ -439,6 +449,7 @@ export function renderer<A extends Tagged>(
   ): boolean {
     if (!root.contains(node) || !focusOn(node)) return false;
     node.scrollIntoView({ block: "nearest" });
+    tell();
     if (select) node.select?.();
     return true;
   }
@@ -636,15 +647,14 @@ export function renderer<A extends Tagged>(
   }
 
   // One listener per node and event type. It looks the handler up when the event comes,
-  // so it always uses the latest view. A field with a value hears `input` even without
-  // a handler, to show the state again after the user typed.
+  // so it always uses the latest view. A field's `input` that gives no action is undone
+  // at once, and one that does by the next draw.
   function patchEvents(
     mounted: MountedElement<A>,
     on: Element<A>["on"],
   ): void {
     mounted.on = on;
-    const field = Object.hasOwn(mounted.attrs, "value") ? ["input"] : [];
-    for (const type of [...Object.keys(on), ...field]) {
+    for (const type of Object.keys(on)) {
       if (mounted.listening.has(type)) continue;
       mounted.listening.add(type);
       mounted.node.addEventListener(type, (event) => {
@@ -661,8 +671,8 @@ export function renderer<A extends Tagged>(
             handled.add(event);
             dispatch(action);
           }
-          // After the action, so that the frame's draw, if it asks for one, comes first.
-          if (type === "input") edited(mounted);
+          if (type === "input" && action) typed.add(mounted);
+          else if (type === "input") restoreOne(mounted);
           closeOutside(event);
         }
       });

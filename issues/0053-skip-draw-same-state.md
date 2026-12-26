@@ -17,4 +17,4 @@ From MDMA (question 1293, finding 1, quoted): "`start` draws after every action 
 
 ## Cost
 
-- src/app.ts: +1 line (6 added, 5 removed).
+- src/app.ts: +10 lines (11 added, 1 removed). After review, an action that keeps the state still schedules, and draws the screen it last drew, the same object, without `view`; the renderer then only writes the typed fields back (#56). A view that threw is tried again on the next action.
