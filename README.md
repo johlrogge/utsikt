@@ -313,7 +313,7 @@ A row's keys are owned as its pointer is. With `keys: "own"` on a `div`, `li`, `
 
 ## Focus from the state
 
-With `focus: { when: token }` on an `input`, `textarea`, `button`, `div` or `li`, a draw that keeps the element and finds the token changed since the draw before gives it the focus, and scrolls it into view to the nearest edge, as `on-create` does. A draw that creates it doesn't: the token it starts with asks for nothing, so a row drawn anew never takes the focus back. The same token on later draws asks for nothing either, so a click elsewhere stays where it went. The token is compared per element, with the one that element had in the draw before: a row that newly gets the token asks, whatever its value, so a page that moves `current` without counting up still moves the focus, and the count is only needed to ask again for the row that has it. The token is a string or a number from the state, such as a count of the times the page asked.
+With `focus: { when: token }` on an `input`, `textarea`, `button`, `div` or `li`, a draw that keeps the element and finds the token changed since the draw before gives it the focus, and scrolls it into view to the nearest edge, as `on-create` does. A draw that creates it gives it the focus too when the token is new: when no element had that token in the draw before. So a step to a row that isn't drawn yet, such as the first row of the next page, focuses it in the draw that creates it, while a list drawn anew, with tokens the draw before had, never takes the focus back. On the first draw there is no draw before, and a created element doesn't ask; `on-create` is for that. A memo that skips a row still counts the tokens in it. The same token on later draws asks for nothing either, so a click elsewhere stays where it went. The token is compared per element, with the one that element had in the draw before: a row that newly gets the token asks, whatever its value, so a page that moves `current` without counting up still moves the focus, and the count is only needed to ask again for the row that has it. The token is a string or a number from the state. Make it a count in the state that every ask counts up, one for the whole page: a new count is then new to every element, kept or created. A token that names something, such as a row's key, may have been on another element in the draw before, and then a created row with it doesn't ask.
 
 A list's keys, Up and Down, `j` and `k`, Home and End, move the focus between rows that way. The rows have a roving tabindex, `"0"` on the current one and `"-1"` on the others, and own their keys, so the page doesn't scroll as well. The `keydown` names the row it came from, so a step is from the row that had the focus, and `update` counts the steps:
 
@@ -766,17 +766,8 @@ const list = (s: State) =>
       height: s.height,
       row: s.row,
       overscan: 4 * s.row,
-      // Each row a key moves the focus to, and the one being dragged.
-      keep: [
-        0,
-        s.current - page(s),
-        s.current - 1,
-        s.current,
-        s.current + 1,
-        s.current + page(s),
-        s.tracks.length - 1,
-        s.dragged,
-      ],
+      // The row with the focus, and the one being dragged.
+      keep: [s.current, s.dragged],
     },
     (t, i) =>
       h("li", {
@@ -817,7 +808,7 @@ const by = (key: string, s: State): number | "first" | "last" | null =>
 
 The gaps and rows add up to `length × row`, so the scrollbar is the whole list's. No gap is 0 high, and no two are next to each other. A gap is keyed by the row after it, so it never crosses a row: a scroll moves no row that stays drawn, and a kept row keeps its node wherever the window goes, its focus and its pointer's capture with it. That holds for scrolls, not for every edit of the list: a big edit above a kept row, such as many rows deleted, can move it past a gap. The focused row is never moved, since the renderer moves the others around it, but a dragged row that is moved loses its pointer's capture. `top` is kept between 0 and the end, so a list that shrank below the scroll draws its end. The rows have `aria-posinset` and `aria-setsize`, so a screen reader tells where a row is in the whole list; the gaps are `aria-hidden`.
 
-The page keeps the focused row in `keep`, from its `focusin`, or a row scrolled away is removed while it has the focus, and the focus goes with it. It keeps every row a key moves the focus to, as well: a row newly drawn doesn't take the focus from `focus: { when }`, as [Focus from the state](#focus-from-the-state) says, but a kept one does. So with the last row kept, End on 100,000 rows focuses it, at its place after the gap, and scrolls it into view; the browser's `scroll` then brings the window to it. Home, PageUp, PageDown, Up and Down move to rows kept the same way, and `page` is the one function that both `keep` and the keys read. The rule: the row that takes the focus must be drawn in the draw before the one that asks. A jump to a row that no key can predict, such as typeahead, a search hit or going to the playing track, needs that row kept one draw before the ask: one action puts it in `keep`, and the next one asks. A dragged row is kept, so its handle keeps the pointer while the list scrolls past it.
+The page keeps the focused row in `keep`, from its `focusin`, or a row scrolled away is removed while it has the focus, and the focus goes with it. A row the focus steps to needs no keeping before: it can be created in the draw that asks, since a row created with a new token takes the focus, as [Focus from the state](#focus-from-the-state) says. So End on 100,000 rows draws the last row, at its place after the gap, focuses it and scrolls it into view; the browser's `scroll` then brings the window to it. Home, PageUp, PageDown, a typeahead, a search hit or going to the playing track work the same way: `update` sets `current` and counts up `asked`, and the next draw keeps that row and focuses it. A dragged row is kept, so its handle keeps the pointer while the list scrolls past it.
 
 `memo` goes on the row's content inside the `li`, not on the `li`, whose `aria-posinset` changes when a row is inserted above. Every row has the one height, and the CSS makes it so; the state chooses it and the layout, `compact`, from the width that `resized` tells, and writes it as `--row`. In the compact layout, a narrow panel or a phone, a row is always two lines tall, and a title longer than two lines is clamped:
 

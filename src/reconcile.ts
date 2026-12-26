@@ -195,6 +195,9 @@ export function renderer<A extends Tagged>(
   let opened: Open<A>[] = [];
   // The elements that ask for the focus in this draw, in document order.
   let asking: { node: HostElement; select: boolean }[] = [];
+  // The `when` tokens of the last draw, none before the first, and of this one.
+  let tokens: Set<FocusWhen["when"]> | null = null;
+  let drawing = new Set<FocusWhen["when"]>();
   // Counts the draws, so that one that a blur started inside another can be told.
   let draws = 0;
   // The events that a node's own listener turned into an action.
@@ -375,7 +378,9 @@ export function renderer<A extends Tagged>(
     lost = null;
     opened = [];
     asking = [];
+    drawing = new Set();
     patchChildren(top, views);
+    tokens = drawing;
     const { kept, dropped } = closed(
       stack,
       (e) => root.contains(e.mounted.node) && e.mounted.overlay !== undefined,
@@ -530,6 +535,9 @@ export function renderer<A extends Tagged>(
           throw new Error(`memo: ${drawn.tag} for ${view.tag}`);
         }
         patch(element, drawn, created);
+      } else {
+        // Skipped, its tokens are still in this draw.
+        for (const m of elements(element)) note(m.focus);
       }
       return void (element.memo = memo);
     }
@@ -537,10 +545,11 @@ export function renderer<A extends Tagged>(
     if (view.overlay && !element.overlay) open(element, view.overlay);
     element.overlay = view.overlay;
     // Before the children, so in document order. A new element asks with `on-create`,
-    // and one that a draw keeps when its `when` changed.
-    const when = whenOf(view.focus);
+    // or with a `when` that the last draw didn't have; a kept one when its `when` changed.
+    const when = note(view.focus);
     const asks = created
-      ? typeof view.focus === "string"
+      ? typeof view.focus === "string" ||
+        (when !== undefined && tokens !== null && !tokens.has(when))
       : when !== undefined && when !== whenOf(element.focus);
     const select = view.focus === "select-on-create";
     if (asks) asking.push({ node: element.node, select });
@@ -554,6 +563,12 @@ export function renderer<A extends Tagged>(
     element.keys = view.keys;
     watch(element, view.watch);
     autoscroll(element, view.autoscroll);
+  }
+
+  function note(focus: Focus | undefined): FocusWhen["when"] | undefined {
+    const when = whenOf(focus);
+    if (when !== undefined) drawing.add(when);
+    return when;
   }
 
   function open(mounted: MountedElement<A>, overlay: Overlay<A>): void {

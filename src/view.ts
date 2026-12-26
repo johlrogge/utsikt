@@ -268,12 +268,13 @@ export type Tag = keyof Tags;
 
 /**
  * An element that takes the focus when a draw creates it, and its text selected too, or
- * `{ when }` when a draw that keeps it finds the token changed. A draw that keeps it, its
- * token the same, leaves the focus where it is. It is scrolled to the nearest edge.
+ * `{ when }` when a draw that keeps it finds the token changed, or one that creates it
+ * finds the token in no element of the draw before; not on the first draw. Otherwise the
+ * focus stays where it is. It is scrolled to the nearest edge.
  */
 export type Focus = "on-create" | "select-on-create" | FocusWhen;
 
-/** A token from the state, such as a count of the times it asked. */
+/** A token from the state: a count that every ask of the page counts up. */
 export interface FocusWhen {
   readonly when: Key;
 }
