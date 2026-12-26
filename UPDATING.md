@@ -55,6 +55,16 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.25.0
+
+- **Changed:**
+  - Focus from the state on an element the draw creates (#51): a created element with `focus: { when }` takes the focus when its token was never drawn before. The renderer remembers every token it has drawn, so a list drawn anew, or hidden and shown again, with old tokens leaves the focus where it is. Not on the first draw. Use one counter in the state as the token. See "Focus from the state" in `README.md`.
+  - A viewport watcher told after a draw (#52): `watch.viewport` is measured in the frame after every draw, scroll and resize, and told only when its `top` or `height` changed; an element that starts watching is told whatever its values. Content above a list that changes height in a draw now gives the list its new `top`.
+- **Breaks:**
+  - A created element whose `when` token is new now takes the focus, where before it didn't. A page that gave new elements a fresh token without meaning to move the focus, such as a token per row, moves it now.
+  - `watch.viewport` no longer gives an action for a scroll or resize that leaves `top` and `height` as they were.
+- **In your code:** a list whose focus steps to a row that isn't drawn yet can drop its own scheduled focus action, and its `keep` can shrink to the current and the dragged row: see "Long lists" in `README.md`.
+
 ### v0.24.0
 
 - **Changed:** drag autoscroll on a page that scrolls (#50): `autoscroll: { edge, scrolled, scrolls: "page" }` scrolls the window while the pointer is within `edge` px of the viewport's top or bottom, and gives `scrolled(by)` as for an element. `"self"`, the default, scrolls the element as before. One dragged list with `"page"` at a time. See "Autoscroll" in `README.md`.

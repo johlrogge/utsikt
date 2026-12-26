@@ -136,11 +136,15 @@ Deno.test("a windowed list that watches the viewport follows a page autoscroll",
   doc.viewport.scroll(300);
   doc.tick();
   assert.deepEqual(drawn(), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  // The frame after the last draw measures the list after the scroll in it.
   doc.dispatch(null, "pointermove", { clientY: 500 });
   doc.tick();
   assert.deepEqual(scrolled, [20]);
-  assert.deepEqual(drawn(), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
-  doc.tick();
-  assert.deepEqual(scrolled, [20, 20]);
+  assert.equal(seen.top, 20);
   assert.deepEqual(drawn(), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  doc.tick();
+  doc.tick();
+  assert.deepEqual(scrolled, [20, 20, 20]);
+  assert.equal(seen.top, 60);
+  assert.deepEqual(drawn(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
 });
