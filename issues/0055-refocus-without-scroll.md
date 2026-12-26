@@ -1,5 +1,5 @@
 ---
-status: doing
+status: done
 ---
 
 # Focus moved by the renderer doesn't scroll the page

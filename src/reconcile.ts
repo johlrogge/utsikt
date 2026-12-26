@@ -114,6 +114,10 @@ const browserObservers: HostObservers = {
   intersect: (seen) => new IntersectionObserver(seen),
 };
 
+// The focus that the renderer moves on its own doesn't scroll: the user stays where
+// they are, and an overlay is drawn where it shows. Tab in a modal scrolls, as Tab does.
+const quietly = { preventScroll: true };
+
 /** The namespace of each tag that doesn't have the root's. */
 const namespaces:
   & Readonly<Record<keyof SvgTags, string>>
@@ -416,18 +420,20 @@ export function renderer<A extends Tagged>(
   function focusAsked(
     { node, select }: { node: HostElement; select: boolean },
   ): boolean {
-    if (!root.contains(node)) return false;
-    node.focus({ preventScroll: true });
-    if (doc.activeElement !== node) return false;
+    if (!root.contains(node) || !focusOn(node)) return false;
     node.scrollIntoView({ block: "nearest" });
     if (select) node.select?.();
     return true;
   }
 
   function focusOpener({ opener }: Open<A>): boolean {
-    if (!opener || !root.contains(opener)) return false;
-    (opener as HostElement).focus();
-    return doc.activeElement === opener;
+    return opener !== null && root.contains(opener) &&
+      focusOn(opener as HostElement);
+  }
+
+  function focusOn(node: HostElement, options = quietly): boolean {
+    node.focus(options);
+    return doc.activeElement === node;
   }
 
   function onKeydown(event: Event): void {
@@ -441,7 +447,7 @@ export function renderer<A extends Tagged>(
     event.preventDefault();
     const order = elements(modal);
     const at = order.findIndex((m) => m.node === doc.activeElement);
-    if (at < 0) return void focusFirst(modal);
+    if (at < 0) return void focusFirst(modal, { preventScroll: false });
     for (let step = 1; step <= order.length; step++) {
       const next = order[(at + key.by * step + order.length) % order.length]!;
       // As in a browser, Tab passes by what only a script may focus.
@@ -470,7 +476,7 @@ export function renderer<A extends Tagged>(
         ...parent.children.slice(after),
         ...parent.children.slice(0, before + 1).toReversed(),
       ];
-      if (near.some(focusFirst)) return;
+      if (near.some((m) => focusFirst(m))) return;
     }
   }
 
@@ -479,18 +485,24 @@ export function renderer<A extends Tagged>(
   // The first element in the Tab order, in document order, as Tab would reach it. Only
   // when there is none, one that only a script may focus (tabindex -1), what is inside
   // first: a menu with nothing enabled, not a row's own hidden button.
-  function focusFirst(mounted: Mounted<A>): boolean {
-    return focusIn(mounted, "tab") || focusIn(mounted, "script");
+  function focusFirst(mounted: Mounted<A>, options = quietly): boolean {
+    return focusIn(mounted, "tab", options) ||
+      focusIn(mounted, "script", options);
   }
 
-  function focusIn(mounted: Mounted<A>, order: "tab" | "script"): boolean {
+  function focusIn(
+    mounted: Mounted<A>,
+    order: "tab" | "script",
+    options: { preventScroll: boolean },
+  ): boolean {
     if (!("children" in mounted)) return false;
     const { node } = mounted;
     const tabbable = node.getAttribute("tabindex") !== "-1";
-    const self = () => (node.focus(), doc.activeElement === node);
-    if (order === "tab" && tabbable && self()) return true;
-    if (mounted.children.some((child) => focusIn(child, order))) return true;
-    return order === "script" && !tabbable && self();
+    if (order === "tab" && tabbable && focusOn(node, options)) return true;
+    if (mounted.children.some((child) => focusIn(child, order, options))) {
+      return true;
+    }
+    return order === "script" && !tabbable && focusOn(node, options);
   }
 
   function emptyElement(

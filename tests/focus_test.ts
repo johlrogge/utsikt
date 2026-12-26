@@ -242,6 +242,19 @@ Deno.test("with nothing that asks, a new overlay's first element has the focus",
   assert.equal(doc.activeElement, root.all("button")[0]);
 });
 
+Deno.test("a dropped focused row gives the focus to its neighbour without a scroll", () => {
+  const { doc, root, render } = setup();
+  const list = (keys: string[]) =>
+    keys.map((key) => h("li", { key, tabindex: "0" }, key));
+  render(list(["a", "b", "c"]));
+  const [, b, c] = root.all("li");
+  b!.focus();
+  render(list(["a", "c"]));
+  assert.equal(doc.activeElement, c);
+  assert.deepEqual(c!.focusCalls, [{ preventScroll: true }]);
+  assert.deepEqual(c!.scrolls, []);
+});
+
 Deno.test("on-create focuses without scrolling, then scrolls to the nearest edge", () => {
   const { doc, root, render } = setup();
   render([h("input", { name: "n", value: "x", focus: "select-on-create" })]);

@@ -81,6 +81,8 @@ function opened() {
 Deno.test("opening gives the focus to the first element in it that can have it", () => {
   const { doc, find } = opened();
   assert.equal(doc.activeElement, find("Cancel"));
+  assert.deepEqual(find("Cancel").focusCalls, [{ preventScroll: true }]);
+  assert.deepEqual(find("Cancel").scrolls, []);
 });
 
 Deno.test("Esc gives the top overlay's close, and only the top one's", () => {
@@ -110,6 +112,11 @@ Deno.test("closing gives the focus back to the opener", () => {
   const { doc, render, find } = opened();
   render(confirm(false));
   assert.equal(doc.activeElement, find("Open"));
+  // The test's own focus first, and then the renderer's, which doesn't scroll.
+  assert.deepEqual(find("Open").focusCalls, [undefined, {
+    preventScroll: true,
+  }]);
+  assert.deepEqual(find("Open").scrolls, []);
 });
 
 Deno.test("nested: closing the inner one focuses its opener, closing both the outer's", () => {
@@ -159,6 +166,9 @@ Deno.test("Tab wraps inside a modal, both ways, past a disabled button", () => {
   assert.deepEqual([tab(), tab(), tab()], ["OK", "Help", "Cancel"]);
   assert.deepEqual([tab(true), tab(true), tab(true)], ["Help", "OK", "Cancel"]);
   assert.equal(doc.activeElement, find("Cancel"));
+  // Tab scrolls as the browser's own does: the first focus was the opening's.
+  assert.deepEqual(find("OK").focusCalls, [undefined, undefined]);
+  assert.deepEqual(find("Cancel").focusCalls.slice(1), [undefined, undefined]);
 });
 
 Deno.test("Tab from outside a modal goes to its first element", () => {
@@ -169,6 +179,12 @@ Deno.test("Tab from outside a modal goes to its first element", () => {
   find("Open").focus();
   doc.press("Tab", { shiftKey: true });
   assert.equal(doc.activeElement, find("Cancel"));
+  // The opening's focus doesn't scroll; Tab's does.
+  assert.deepEqual(find("Cancel").focusCalls, [
+    { preventScroll: true },
+    { preventScroll: false },
+    { preventScroll: false },
+  ]);
 });
 
 Deno.test("behind a modal, a click gives nothing; inside, it does", () => {
