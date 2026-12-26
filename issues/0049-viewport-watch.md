@@ -1,12 +1,12 @@
 ---
-status: open
+status: doing
 ---
 
 # A windowed list in a page that scrolls
 
 From MDMA (question 1199, quoted): "A windowed list inside a page that scrolls: the document scrolls, not the `ul`, under a sticky header. `windowed`'s `top` and `height` need the list's offset under the viewport's top and the viewport's height, on window scroll and resize, as an action once per frame, e.g. `watch: { viewport: ({ top, height }) => A }` on the `ul`." Users: MDMA's Up next (#274) and library (#228, thousands of rows). Not urgent; MDMA pages by 60 rows meanwhile. The operator chose this on MDMA's side (MDMA question 1195).
 
-## Plan, waiting on the operator's OK
+## Plan (the operator: yes, build it, question 1200)
 
 - `watch.viewport: (seen: { top: number; height: number }) => A | null` on any element, beside `resized` and `shown`. `top` is how far the viewport's top is below the element's top (`-rect.top`), `height` the viewport's height: just what `windowed`'s `Window` takes, which clamps both.
 - The renderer listens to the window's scroll and resize once, while any element watches, and gives each watcher one action per frame (through `frame`), and one when it starts watching.
