@@ -46,15 +46,21 @@ function started(view: (name: string) => View<Action>[], own = false) {
   return { doc, root, draws: () => draws };
 }
 
-Deno.test("an input that gives no action is undone at once", () => {
+Deno.test("an input whose handler gives null is left alone, as in a composition", () => {
   const doc = new FakeDocument();
   const root = doc.createElement("main");
   const render = renderer<Action>(root, doc, () => {});
-  render([h("input", { name: "n", value: "a", on: { input: () => null } })]);
+  const views = [
+    h("input", { name: "n", value: "a", on: { input: () => null } }),
+  ];
+  render(views);
   const [input] = root.all("input");
-  input!.type("ax");
-  assert.equal(input!.value, "a");
-  assert.deepEqual(doc.frames, []);
+  const writes = input!.valueWrites;
+  input!.type("aあ");
+  render(views);
+  doc.tick();
+  assert.equal(input!.value, "aあ");
+  assert.equal(input!.valueWrites, writes);
 });
 
 Deno.test("a refused keystroke is undone by the draw of the same views", () => {
@@ -136,4 +142,48 @@ Deno.test("a field that commits on change keeps its text until a draw writes it"
     "a",
     "a new draw writes the state, as every draw does",
   );
+});
+
+Deno.test("an accepted keystroke, then one its handler ignores, keep the accepted", () => {
+  // A trailing "~" stands for a composition that the handler waits out.
+  const composing = (value: string): View<Action> =>
+    h("input", {
+      name: "name",
+      value,
+      on: {
+        input: (e) => e.currentTarget.value.endsWith("~") ? null : typed(e),
+      },
+    });
+  const { doc, root } = started((name) => [composing(name)]);
+  const [input] = root.all("input");
+  input!.type("ab");
+  input!.type("ab~");
+  doc.tick();
+  assert.equal(input!.value, "ab");
+});
+
+Deno.test("a refused change is written back by the draw of the same screen", () => {
+  const { doc, root, draws } = started((name) => [
+    h("input", { name: "name", value: name, on: { change: typed } }),
+  ]);
+  const [input] = root.all("input");
+  input!.type("abcd");
+  input!.fire("change");
+  doc.tick();
+  assert.equal(draws(), 2);
+  assert.equal(input!.value, "abc");
+});
+
+Deno.test("a details that its toggle may not open is closed again", () => {
+  const doc = new FakeDocument();
+  const root = doc.createElement("main");
+  const render = renderer<Action>(root, doc, () => render(views));
+  const views = [
+    h("details", { open: "closed", on: { toggle: { type: "seen" } } }, "x"),
+  ];
+  render(views);
+  const [details] = root.all("details");
+  details!.setAttribute("open", "");
+  details!.fire("toggle");
+  assert.equal(details!.getAttribute("open"), null);
 });

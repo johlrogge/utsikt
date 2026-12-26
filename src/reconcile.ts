@@ -375,11 +375,12 @@ export function renderer<A extends Tagged>(
   }
   // An action may draw away an element that comes later in the frame, or add one: the
   // map's iteration skips the one and tells the other in this frame.
+  // A frame that a page autoscroll measured already measures nothing more.
   function viewFrame(): void {
-    due = false;
-    measure();
+    if (due) measure();
   }
   function measure(): void {
+    due = false;
     for (const [mounted, last] of viewing) {
       const place = {
         top: -mounted.node.getBoundingClientRect().top,
@@ -391,29 +392,35 @@ export function renderer<A extends Tagged>(
       if (action) dispatch(action);
     }
   }
-  // The fields whose `input` gave an action. The next draw ends by giving each the
-  // value of the view it was last drawn from, so that a row that `memo` skips, or the
-  // same views drawn again, still shows the state.
-  const typed = new Set<MountedElement<A>>();
+  // The elements whose event gave an action, such as a field the user typed in. The
+  // next draw gives each the attributes it was last drawn with, so that a row that
+  // `memo` skips, or the same views drawn again, still shows the state.
+  const acted = new Set<MountedElement<A>>();
   function restore(): void {
-    for (const mounted of typed) restoreOne(mounted);
-    typed.clear();
-  }
-  function restoreOne({ node, attrs }: MountedElement<A>): void {
-    if (Object.hasOwn(attrs, "value")) writeAttr(node, "value", attrs.value);
+    for (const { node, attrs } of acted) {
+      for (const name of Object.keys(attrs)) {
+        if (writeAttr(node, name, attrs[name])) wrote = true;
+      }
+    }
+    acted.clear();
   }
   // The views of the last draw that was done, which the same views skip, as `memo` does.
   let done: readonly View<A>[] | null = null;
   return (views) => {
-    if (views === done) return restore();
+    wrote = false;
+    if (views === done) {
+      restore();
+      if (wrote) tell();
+      return;
+    }
     done = null;
     const draw = ++draws;
-    wrote = false;
     trail = [];
     lost = null;
     opened = [];
     asking = [];
     patchChildren(top, views);
+    restore();
     first = false;
     const { kept, dropped } = closed(
       stack,
@@ -426,8 +433,8 @@ export function renderer<A extends Tagged>(
     moveFocus(draw, dropped);
     // After the focus, so that a missing id leaves the modal with it.
     inert(trapping() !== undefined);
-    restore();
-    done = views;
+    // A blur during the focus may have drawn newer views.
+    if (draws === draw) done = views;
   };
 
   // One move of the focus per draw, since each move gives the element it leaves a blur,
@@ -647,8 +654,7 @@ export function renderer<A extends Tagged>(
   }
 
   // One listener per node and event type. It looks the handler up when the event comes,
-  // so it always uses the latest view. A field's `input` that gives no action is undone
-  // at once, and one that does by the next draw.
+  // so it always uses the latest view.
   function patchEvents(
     mounted: MountedElement<A>,
     on: Element<A>["on"],
@@ -669,10 +675,9 @@ export function renderer<A extends Tagged>(
         } finally {
           if (action) {
             handled.add(event);
+            acted.add(mounted);
             dispatch(action);
           }
-          if (type === "input" && action) typed.add(mounted);
-          else if (type === "input") restoreOne(mounted);
           closeOutside(event);
         }
       });

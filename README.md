@@ -79,7 +79,7 @@ start({ init, update, view: page }, {
 });
 ```
 
-`update` and `page` are pure functions, so they can be tested without a browser. Work such as fetching goes in `effects`, as data, and `run` performs it. An `update` that returns the state it was given, the same object, draws the last screen again without calling `page`, and the renderer, given the views it drew last, writes only the fields back; its effects still run.
+`update` and `page` are pure functions, so they can be tested without a browser. Work such as fetching goes in `effects`, as data, and `run` performs it. An `update` that returns the state it was given, the same object, draws the last screen again without calling `page`, and the renderer, given the views it drew last, only writes back the elements whose event gave an action; its effects still run.
 
 The renderer and the app share one frame queue. `queue.next` runs a callback in the next frame, once per frame however many; the renderer measures and autoscrolls in it. `queue.draw`, from a callback of the frame that runs, runs one at that frame's end, after its callbacks; from outside a frame, or from a draw, it runs in the next frame, in its turn in the queue. So an action from a measure, such as a scroll's `watch.viewport`, is drawn before the browser paints, and an action from an event waits for the next frame, one draw for all. What `next` queues in a frame goes to the following one, so neither a draw that asks for a measure nor one whose draw dispatches again loops in a frame. A callback that throws stops none of the others; the frame throws it after them. `schedule: (draw) => requestAnimationFrame(draw)` still works, a frame later, and a renderer without `frames` has its own queue. `frames(request)` runs its frames with `request`, `requestAnimationFrame` by default; in a test, `frames(doc.frame.bind(doc))` puts them on `doc.tick()` of `tests/dom.ts`.
 
@@ -126,7 +126,7 @@ A modal ignores the page behind it inside the root only. When the root is not th
 renderer(root, document, dispatch, { outside: ["nav", "status"] });
 ```
 
-While a `modal` is open, even under a menu or a gesture, the renderer makes them `inert`, for clicks, links, the focus and screen readers. When the last modal closes it clears `inert` on them, even on one that the page had made inert itself. A menu or a gesture alone makes nothing inert. The renderer looks the ids up when a modal opens, and clears the same nodes when it closes, so a named element must stay the same node while a modal is open. An id with no element in the document then throws, naming it, after the draw has given the modal the focus; the next draw with a modal open tries again. The renderer is the one owner of `inert` on those elements: no other code sets it on them, and two renderers must not name the same id.
+While a `modal` is open, even under a menu or a gesture, the renderer makes them `inert`, for clicks, links, the focus and screen readers. When the last modal closes it clears `inert` on them, even on one that the page had made inert itself. A menu or a gesture alone makes nothing inert. The renderer looks the ids up when a modal opens, and clears the same nodes when it closes, so a named element must stay the same node while a modal is open. An id with no element in the document then throws, naming it, after the draw has given the modal the focus; the next draw with a modal open tries again, though not one given the very views of the last draw, which writes back only what the user changed. The renderer is the one owner of `inert` on those elements: no other code sets it on them, and two renderers must not name the same id.
 
 ### Placing a menu
 
@@ -195,7 +195,7 @@ h(
 );
 ```
 
-A field shows the `value` of the state. Each draw ends by writing its last drawn value back to every field whose `input` gave an action since, in a row that `memo` skipped too, and an `input` that gives no action is undone at once; so an update that returns the state it was given refuses the keystroke. A field with no `input` action, as one that commits on `change`, keeps the user's text until a draw writes the field.
+A field shows the `value` of the state. Each draw writes the attributes it last drew back to every element whose event gave an action since, in a row that `memo` skipped too, so an update that returns the state it was given refuses the keystroke, a `change` or a `details` toggle. An event whose handler gives `null` is ignored, and its field is left as the user has it, as during a composition, until a draw writes the field; so is a field drawn without a `value`.
 
 An attribute that is on or off takes two words, never `true` and `false`: its own name for on, and a word for off. `disabled` is `"disabled"` or `"enabled"`, `readonly` is `"readonly"` or `"editable"`, `required` is `"required"` or `"optional"`, `multiple` is `"multiple"` or `"single"`, and `open` on `details` is `"open"` or `"closed"`.
 

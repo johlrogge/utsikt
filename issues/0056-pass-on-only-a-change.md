@@ -21,7 +21,8 @@ Root cause of #53 (no draw when update keeps the state), found with the operator
 
 ## Cost
 
-- src/reconcile.ts: +41 lines (52 added, 11 removed).
-- A field whose `input` gave an action is written back to its last drawn value at the end of the next draw, so the restore is part of the draw, whatever the schedule. An `input` that gives no action is written back at once. The same views as the last completed draw skip the reconcile, as `memo` does, and only write the fields back.
-- A draw measures the viewport only when it wrote, created, moved or removed a node, or scrolled a focused one into view. A page autoscroll measures in the frame it scrolled.
-- Not covered: `checked`, since utsikt has no checkbox yet; a field with no `input` action, such as one that commits on `change`, keeps the user's text until a draw writes it.
+- src/reconcile.ts: +46 lines (56 added, 10 removed).
+- An element whose event gave an action, whatever the event, gets the attributes it was last drawn with back through `writeAttr`, at the end of the next draw, so the restore is part of the draw, whatever the schedule. That covers a refused keystroke, `change` or `details` toggle, also in a `memo`-skipped row. A handler that gives `null` records and writes nothing, so a composition is left alone. A field drawn without `value` stays uncontrolled.
+- The same views as the last completed draw, set only by the newest of nested draws, skip the reconcile, as `memo` does, and only write those elements back; `outside` inert is not tried again then.
+- A draw measures the viewport only when it wrote, created, moved or removed a node, or scrolled a focused one into view. A page autoscroll measures in the frame it scrolled, once per frame.
+- Not covered: `checked`, since utsikt has no checkbox yet.
