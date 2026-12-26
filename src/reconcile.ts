@@ -1,6 +1,7 @@
 // Makes a node tree match a view. Nodes are matched by tag and key, or by tag and order
 // when there is no key. A matched node is kept, and moved if needed, never recreated.
 
+import { type Frames, frames } from "./frame.js";
 import { closed, keyed, type Opened, type Overlay, traits } from "./overlay.js";
 import {
   type Autoscroll,
@@ -86,7 +87,7 @@ export interface HostDocument extends HostTarget {
   getElementById(id: string): { inert: boolean } | null;
   /** Without them, the browser's ResizeObserver and IntersectionObserver. */
   readonly observers?: HostObservers;
-  /** Runs the callback before the next repaint; without it, requestAnimationFrame. */
+  /** The clock of a renderer's own `frames`; without it, requestAnimationFrame. */
   frame?(callback: () => void): void;
   /** Without it, the browser's window. */
   readonly viewport?: HostViewport;
@@ -167,6 +168,8 @@ type Open<A extends Tagged> = Opened<HostNode, MountedElement<A>>;
 export interface Options {
   /** The ids of elements outside the root that are inert while a modal is open. */
   readonly outside?: readonly string[];
+  /** The page's frame queue, for the app's `schedule` too; without it, its own. */
+  readonly frames?: Frames;
 }
 
 /** Returns a function that makes the children of `root` match the views it is given. */
@@ -288,8 +291,7 @@ export function renderer<A extends Tagged>(
   // While an element has `autoscroll`, the pointer's last position, captured or not,
   // and one frame loop; with none, the loop ends at its next frame.
   const scrolling = new Map<MountedElement<A>, Autoscroll<A>>();
-  const frame = doc.frame?.bind(doc) ??
-    ((callback: () => void) => void requestAnimationFrame(callback));
+  const frame = (options.frames ?? frames(doc.frame?.bind(doc))).next;
   let pointerY: number | null = null;
   let requested = false;
   const onPointermove = (e: Event) =>

@@ -7,6 +7,7 @@ import { broken } from "./broken.js";
 import { confirm } from "./confirm.js";
 import { counter } from "./counter.js";
 import { api, type Module, sources } from "./data.js";
+import type { Frames } from "./frame.js";
 import { mount, type Place } from "./host.js";
 import { lines } from "./lines.js";
 import { type HostDocument, type HostElement, renderer } from "./reconcile.js";
@@ -306,11 +307,11 @@ function module({ name, about, entries }: Module): View<Action> {
   );
 }
 
-/** Where the page is drawn, and how an example's element is found once it is. */
+/** Where the page is drawn, its frames, and how an example's element is found. */
 export interface Where {
   readonly root: HostElement;
   readonly doc: HostDocument;
-  readonly schedule: (draw: () => void) => void;
+  readonly frames: Frames;
   readonly find: (id: string) => HostElement;
 }
 
@@ -323,17 +324,18 @@ export function open(where: Where): void {
     }),
     view,
   }, {
-    mount: (dispatch) => renderer(where.root, where.doc, dispatch),
+    mount: (dispatch) =>
+      renderer(where.root, where.doc, dispatch, { frames: where.frames }),
     run: () => {},
-    schedule: where.schedule,
+    schedule: where.frames.draw,
   });
   // The page's first draw, scheduled before this, makes the examples' elements.
-  where.schedule(() => {
+  where.frames.draw(() => {
     for (const example of examples) {
       example.mount({
         root: where.find(`${example.id}-demo`),
         doc: where.doc,
-        schedule: where.schedule,
+        frames: where.frames,
         failed: (error) =>
           dispatch({
             type: "failed",
