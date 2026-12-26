@@ -1,5 +1,5 @@
 ---
-status: open
+status: doing
 ---
 
 # Focus from the state on a row the draw creates
@@ -8,7 +8,7 @@ From MDMA (question 1258, quoted): "`{ when }` only asks for focus on a draw tha
 
 This changes a rule of #46 (focus from the state), which the operator decided: new elements don't ask. The reason was that a list drawn anew must not take the focus from where it is.
 
-## Plan, waiting on the operator's OK
+## Plan (the operator: yes, build it, question 1259)
 
 - The renderer remembers the `when` tokens of the last draw, all of them in one set. An element the draw creates asks too, when its token wasn't in that set: the token is new, so the state asked. A list drawn anew with old tokens doesn't ask. A kept element asks as now, when its own token changed.
 - The first draw has no last draw: there, created elements don't ask, as now (`"on-create"` is for that).
