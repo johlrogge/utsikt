@@ -120,6 +120,74 @@ Deno.test("an element that puts viewport back, or a new node, starts anew", () =
   render([watched("a"), watched("b")]);
   doc.tick();
   assert.deepEqual(actions.map((a) => a.id), ["a", "a", "b"]);
+  render([watched("b")]);
+  render([watched("a"), watched("b")]);
+  doc.tick();
+  assert.deepEqual(actions.map((a) => a.id), ["a", "a", "b", "a"]);
+});
+
+Deno.test("viewport tells a new top in the frame after a draw moves the element", () => {
+  const { doc, root, actions, render } = setup();
+  doc.viewport.innerHeight = 600;
+  const draw = (above: number) => {
+    render([h("header", {}), watched("a")]);
+    root.all("ul")[0]!.rect.y = above;
+  };
+  draw(100);
+  doc.tick();
+  actions.length = 0;
+  draw(250);
+  assert.deepEqual(actions, []);
+  doc.tick();
+  assert.deepEqual(actions, [{
+    type: "seen",
+    id: "a",
+    top: -250,
+    height: 600,
+  }]);
+  draw(250);
+  doc.tick();
+  assert.equal(actions.length, 1, "a draw that doesn't move it tells nothing");
+});
+
+Deno.test("viewport's action that draws again gives no frame loop", () => {
+  const doc = new FakeDocument();
+  const root = doc.createElement("main");
+  doc.viewport.innerHeight = 600;
+  const actions: Action[] = [];
+  const page = () => [watched("a")];
+  const draw = renderer<Action>(root, doc, (action) => {
+    actions.push(action);
+    draw(page());
+  });
+  draw(page());
+  root.all("ul")[0]!.rect.y = 200;
+  for (let i = 0; i < 5; i++) doc.tick();
+  assert.equal(actions.length, 1);
+  assert.deepEqual(doc.frames, []);
+});
+
+Deno.test("viewport tells nothing for a scroll that doesn't move the element", () => {
+  const { doc, root, actions, render } = setup();
+  doc.viewport.innerHeight = 600;
+  render([watched("a")]);
+  root.all("ul")[0]!.rect.y = 100;
+  doc.tick();
+  doc.viewport.scroll(100);
+  doc.viewport.scroll(0);
+  doc.tick();
+  assert.equal(actions.length, 1);
+  doc.viewport.resize(600);
+  doc.tick();
+  assert.equal(actions.length, 1, "nor a resize to the same height");
+  doc.viewport.resize(500);
+  doc.tick();
+  assert.deepEqual(actions.at(-1), {
+    type: "seen",
+    id: "a",
+    top: -100,
+    height: 500,
+  });
 });
 
 // A list of 1,000 rows of 50px, 300px below the top of a page that scrolls.

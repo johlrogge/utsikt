@@ -293,7 +293,7 @@ export interface Watch<A extends Tagged> {
    * new node, as for a new key, or `shown` dropped and put back, is observed anew.
    */
   readonly shown?: A;
-  /** When first watched, and once a frame after the window scrolls or resizes. */
+  /** In the frame after a draw, a scroll or a resize, when its top or height changed. */
   readonly viewport?: (seen: Viewport) => A | null;
 }
 
