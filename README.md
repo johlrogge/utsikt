@@ -843,6 +843,26 @@ The page keeps the focused row in `keep`, from its `focusin`, or a row scrolled 
 
 Rows of measured heights, fetching rows by range, find in page over rows not drawn, and two-dimensional windows are left out. A browser's limit on an element's height puts a ceiling of about 370,000 rows of 48px. `bench/draw_bench.ts` times one scroll step of 100,000 `memo` rows: `just bench`.
 
+## A long list in a page that scrolls
+
+When the page scrolls, not the list, `watch.viewport` gives `windowed` its `top` and `height`. It tells `{ top, height }`: how far the viewport's top is below the element's top, `-rect.top` of its bounding rect, and the window's `innerHeight`. Above the list, `top` is negative, and `windowed` keeps it between 0 and the end. It comes in the frame after the element starts watching, as a new node or with `viewport` put back, and then once a frame after the window scrolls or resizes, however many events came, one action per watching element. It may give `null`. The renderer hears the window's `scroll`, passive, and `resize` only while an element watches:
+
+```ts
+const list = (s: State) =>
+  h("ul", {
+    class: "tracks",
+    style: { "--row": `${s.row}px` },
+    watch: { viewport: ({ top, height }) => ({ type: "seen", top, height }) },
+  }, windowed(
+    s.tracks,
+    { top: s.top, height: s.height, row: s.row, overscan: 4 * s.row, keep: [s.current] },
+    (t, i) => h("li", { key: t.id, "aria-posinset": i + 1, "aria-setsize": s.tracks.length }, t.title),
+    (height, before) => h("li", { key: `gap ${before}`, class: "gap", "aria-hidden": "true", style: { "--height": `${height}px` } }),
+  ));
+```
+
+The list has no `overflow-y` and no `scroll` listener of its own; the rest of [Long lists](#long-lists), `keep`, the focus and the CSS of the rows, holds as it is. A sticky header covers the viewport's top, so the rows under it are drawn but hidden: `update` adds the header's height to `top`, or the overscan covers it. A `HostDocument` may give its own `viewport`, as `tests/dom.ts` does: there `doc.viewport.scroll(y)` and `doc.viewport.resize(height)` play the window's part, an element's `rect` is its place in the page, and `doc.tick()` runs the frame.
+
 ## Use it in a project
 
 A project has its own copy of utsikt's files, at a tag, and commits it. Run this in the project's git repo. `<utsikt>` is a clone of utsikt that has the tag, and `<dir>` is an existing directory, where `src` and `tests` are made if they are missing:
