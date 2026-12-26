@@ -1,6 +1,6 @@
 # utsikt
 
-![utsikt: a mountain and a sun in a closed frame, over three bands of water](site/logo.jpg)
+![utsikt: a mountain and a sun in a closed frame, over three bands of water](site/logo.png)
 
 A tiny, typed view layer for web pages, in TypeScript. Views are plain data, drawn top-down from one state, and events give actions that make the next state.
 
