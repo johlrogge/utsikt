@@ -13,7 +13,7 @@ This changes a rule of #46 (focus from the state), which the operator decided: n
 - The renderer remembers the `when` tokens of the last draw, all of them in one set. An element the draw creates asks too, when its token wasn't in that set: the token is new, so the state asked. A list drawn anew with old tokens doesn't ask. A kept element asks as now, when its own token changed.
 - The first draw has no last draw: there, created elements don't ask, as now (`"on-create"` is for that).
 - The rest of #46 stays: the last asker in document order wins, never one behind a modal.
-- About 15 lines in src (built: +18 −3 in reconcile.ts, the tokens of a row a memo skips counted too); tests in tests/focus_test.ts; the README's "Focus from the state" and the windowed rule ("a row must be drawn in the draw before it takes the focus") are rewritten.
+- About 10 lines in src; tests in tests/focus_test.ts; the README's "Focus from the state" and the windowed rule ("a row must be drawn in the draw before it takes the focus") are rewritten.
 
 ## Done when
 
@@ -21,4 +21,6 @@ This changes a rule of #46 (focus from the state), which the operator decided: n
 
 ## Built
 
-The README's long list keeps only the focused and the dragged row now; `tests/windowed_test.ts` follows it, and its Home, PageUp, PageDown and End tests focus rows the key's draw creates. Two tests of #46 that encoded "a new element doesn't ask" now use a token the draw before had.
+The README's long list keeps only the focused and the dragged row now; `tests/windowed_test.ts` follows it, and its Home, PageUp, PageDown and End tests focus rows the key's draw creates. Two tests of #46 that encoded "a new element doesn't ask" now use a token drawn before.
+
+Changed in review (the operator, question 1270): the renderer remembers every token it has drawn, not only the last draw's, so rows a filter or a tab hid for a while come back without taking the focus. A created element asks when its token was never drawn; until a first draw is done, none asks. Tokens are noted where an element is drawn, so a memo skip needs nothing: its tokens were noted when it was drawn. A draw that throws keeps the tokens it noted: those elements were drawn. Cost: +9 −2 in src/reconcile.ts.

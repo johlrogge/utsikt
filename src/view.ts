@@ -269,8 +269,8 @@ export type Tag = keyof Tags;
 /**
  * An element that takes the focus when a draw creates it, and its text selected too, or
  * `{ when }` when a draw that keeps it finds the token changed, or one that creates it
- * finds the token in no element of the draw before; not on the first draw. Otherwise the
- * focus stays where it is. It is scrolled to the nearest edge.
+ * has a token never drawn before; not on the first draw. The renderer keeps every token
+ * it has drawn. Otherwise the focus stays where it is. It is scrolled to the nearest edge.
  */
 export type Focus = "on-create" | "select-on-create" | FocusWhen;
 

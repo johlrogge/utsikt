@@ -128,7 +128,7 @@ Deno.test("a new element with a new token behind an open modal doesn't take the 
   assert.deepEqual(root.all("li")[0]!.focusCalls, []);
 });
 
-Deno.test("a token in a row that a memo skips is still in the draw", () => {
+Deno.test("a token in a row that a memo skips stays seen", () => {
   const { doc, root, render } = setup();
   const row = (t: { key: string; asked: number }) =>
     h("li", { key: t.key, tabindex: "0", focus: { when: t.asked } }, t.key);
@@ -393,11 +393,50 @@ Deno.test("a row that moves while its token changes takes the focus", () => {
   assert.deepEqual(c.scrolls, nearest);
 });
 
-Deno.test("a new tag with the same key and token is created, and doesn't ask", () => {
+Deno.test("a new tag with the same key is created, so a token seen before doesn't ask", () => {
   const { doc, root, render } = setup();
-  render([h("li", { key: "x", tabindex: "-1", focus: { when: 0 } })]);
-  render([h("div", { key: "x", tabindex: "-1", focus: { when: 0 } })]);
+  render([
+    h("button", { type: "button", focus: { when: 1 } }, "Other"),
+    h("li", { key: "x", tabindex: "-1", focus: { when: 0 } }),
+  ]);
+  // Kept, x would ask, its token changed from 0 to 1; created, 1 was drawn before.
+  render([
+    h("button", { type: "button" }, "Other"),
+    h("div", { key: "x", tabindex: "-1", focus: { when: 1 } }),
+  ]);
   const div = root.all("div")[0]!;
   assert.notEqual(doc.activeElement, div);
   assert.deepEqual(div.focusCalls, []);
+});
+
+Deno.test("rows a filter hides for a draw come back without taking the focus", () => {
+  const { doc, root, render } = setup();
+  const page = (filter: string) => [
+    h("input", { name: "filter", value: filter }),
+    h("ul", {}, rows(["ab", "ac"].filter((k) => k.includes(filter)), "ab", 4)),
+  ];
+  render(page(""));
+  const field = root.all("input")[0]!;
+  field.focus();
+  render(page("x"));
+  assert.equal(root.all("li").length, 0);
+  render(page(""));
+  assert.equal(doc.activeElement, field);
+  assert.deepEqual(root.all("li")[0]!.focusCalls, []);
+});
+
+Deno.test("a tab away for two draws and back doesn't take the focus", () => {
+  const { doc, root, render } = setup();
+  const tabs = (shown: "list" | "other") => [
+    h("button", { type: "button" }, "Tab"),
+    ...(shown === "list" ? rows(["a", "b"], "b", 9) : [h("p", {}, "Other")]),
+  ];
+  render(tabs("list"));
+  const tab = root.all("button")[0]!;
+  tab.focus();
+  render(tabs("other"));
+  render(tabs("other"));
+  render(tabs("list"));
+  assert.equal(doc.activeElement, tab);
+  assert.deepEqual(root.all("li")[1]!.focusCalls, []);
 });
