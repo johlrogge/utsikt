@@ -173,17 +173,8 @@ const list = (s: S): View<Action> =>
         height,
         row,
         overscan: 96,
-        // Each row a key moves the focus to, and the one being dragged.
-        keep: [
-          0,
-          s.current - page(s),
-          s.current - 1,
-          s.current,
-          s.current + 1,
-          s.current + page(s),
-          s.tracks.length - 1,
-          s.grabbed,
-        ],
+        // The row with the focus, and the one being dragged.
+        keep: [s.current, s.grabbed],
       },
       (t, i) =>
         h(
@@ -275,11 +266,12 @@ const tracksIn = (lis: FakeElement[]) =>
 
 Deno.test("the rows follow a scroll, and those in both windows keep their nodes", () => {
   const { scroll, lis, byKey } = setup();
-  assert.deepEqual(tracksIn(lis()), [...range(0, 12), 99_999]);
+  assert.deepEqual(tracksIn(lis()), range(0, 12));
   scroll(48 * 5);
   const kept = range(3, 12).map(byKey);
   scroll(48 * 8);
-  assert.deepEqual(tracksIn(lis()), [0, 1, ...range(6, 20), 99_999]);
+  // Row 0 has the tabindex, so it is kept.
+  assert.deepEqual(tracksIn(lis()), [0, ...range(6, 20)]);
   assert.deepEqual(range(6, 12).map(byKey), kept.slice(3));
   for (const li of kept.slice(0, 3)) assert.ok(!li.connected);
 });
@@ -290,9 +282,8 @@ Deno.test("gaps are hidden and hold the place of the rows left out", () => {
   const gaps = lis().filter((li) => li.getAttribute("class") === "gap");
   for (const gap of gaps) assert.equal(gap.getAttribute("aria-hidden"), "true");
   assert.deepEqual(gaps.map((g) => g.style.getPropertyValue("--height")), [
-    `${(9 - 2) * 48}px`,
-    `${(498 - 10) * 48}px`,
-    `${(99_999 - 512) * 48}px`,
+    `${(498 - 1) * 48}px`,
+    `${(100_000 - 512) * 48}px`,
   ]);
   const row = lis().find((li) => li.text === "Track 500")!;
   assert.equal(row.getAttribute("aria-posinset"), "501");
@@ -317,26 +308,26 @@ Deno.test("End on 100k rows focuses the last, and the browser's scroll brings th
   const { doc, ul, scroll, draw, byKey, lis } = setup();
   byKey(0).focus();
   draw();
-  const last = byKey(99_999);
+  assert.equal(byKey(99_999), undefined, "not drawn before the key");
   doc.press("End");
   draw();
-  assert.equal(byKey(99_999), last);
+  const last = byKey(99_999);
   assert.equal(doc.activeElement, last);
   assert.deepEqual(last.focusCalls, [{ preventScroll: true }]);
   assert.deepEqual(last.scrolls, [{ block: "nearest" }]);
   // The browser scrolls the row into view, at its offset, and tells.
   scroll(48 * 100_000 - height);
   assert.equal(ul.scrollTop, 48 * 100_000 - height);
-  assert.deepEqual(tracksIn(lis()), [0, ...range(99_988, 100_000)]);
+  assert.deepEqual(tracksIn(lis()), range(99_988, 100_000));
   assert.equal(doc.activeElement, last);
-  // Up steps to the row before, which is kept too.
+  // Up steps to the row before.
   doc.press("ArrowUp");
   draw();
   assert.equal(doc.activeElement, byKey(99_998));
 });
 
-// From a row far from the window, each key's target is drawn only because it is kept,
-// so it exists before the draw that asks, and takes the focus.
+// From a row far from the window, each key's target isn't drawn before the key: the
+// draw that creates it, with a new token, gives it the focus.
 for (
   const [key, target] of [
     ["Home", 0],
@@ -344,20 +335,19 @@ for (
     ["PageDown", 50_005 + 9],
   ] as const
 ) {
-  Deno.test(`${key} from far away focuses the kept row it moves to`, () => {
+  Deno.test(`${key} from far away focuses the row it moves to, drawn anew`, () => {
     const { doc, scroll, draw, byKey } = setup();
     scroll(48 * 50_000);
     byKey(50_005).focus();
     draw();
     scroll(48 * 1_000);
-    const kept = byKey(target);
-    assert.ok(kept, "drawn before the key");
+    assert.equal(byKey(target), undefined, "not drawn before the key");
     doc.press(key);
     draw();
-    assert.equal(byKey(target), kept);
-    assert.equal(doc.activeElement, kept);
-    assert.deepEqual(kept.focusCalls, [{ preventScroll: true }]);
-    assert.deepEqual(kept.scrolls, [{ block: "nearest" }]);
+    const created = byKey(target);
+    assert.equal(doc.activeElement, created);
+    assert.deepEqual(created.focusCalls, [{ preventScroll: true }]);
+    assert.deepEqual(created.scrolls, [{ block: "nearest" }]);
   });
 }
 
