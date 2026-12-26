@@ -55,6 +55,20 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.26.0
+
+- **Changed:**
+  - Pass on only a change (#53, #56). `start` calls `view` only when `update` gives a new state, by `===`. An action that keeps the state draws the same screen, and the renderer, given the views of its last completed draw, only writes back the elements an event acted on: a refused keystroke, a refused `change` commit, a `details` the state didn't open. A full draw does that write-back too, also in rows that `memo` skips, so the old cost of a `memo` row, what the user typed staying in it, is gone. A draw measures `watch.viewport` only when it wrote, created, moved or removed something, or scrolled an element into view for the focus. See Forms and "A small page" in `README.md`.
+  - One frame queue (#54): `frames()`, in the new `src/frame.ts`, gives `{ next, draw }`. Give the renderer `{ frames: queue }` and `start` `schedule: queue.draw`, and an action from a measure or an autoscroll step is drawn in the frame that made it. See "A small page" in `README.md`.
+  - Focus the renderer moves on its own doesn't scroll the page (#55): after a removed element, into an opening overlay (also Tab from outside a modal) and back to the opener. Focus asked from the state still scrolls to the nearest edge; Tab inside a modal scrolls as the browser's own.
+- **Breaks:**
+  - A `view` that reads anything outside the state, such as the time, isn't called again for an action that keeps the state.
+  - A host that gives the renderer the same views array again, to undo what other code did to the DOM, gets only the acted elements written back.
+  - `watch.viewport` isn't measured after a draw that changed nothing; a host that drew to have it measured after a layout change of its own needs a `scroll`, a `resize` or a draw that changes something.
+  - A page autoscroll measures `watch.viewport` in its own frame, and a page with the shared queue draws a frame's actions in that frame: tests that count frames may shift.
+  - `tests/dom.ts` is unchanged; a project copies the new `src/frame.ts` with `just install`.
+- **In your code:** use the shared queue in the page's mount, as in "A small page" (`schedule: (draw) => requestAnimationFrame(draw)` still works, a frame later). A skip of same-state draws in the page's own mount can go. To refuse input, return the same state: the field is put back.
+
 ### v0.25.0
 
 - **Changed:**
