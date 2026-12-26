@@ -206,11 +206,9 @@ export class FakeElement extends FakeNode implements HostElement {
    */
   rect = { x: 0, y: 0, width: 0, height: 0 };
 
-  getBoundingClientRect() {
-    const { x, width, height } = this.rect;
-    const y = this.rect.y - this.doc.viewport.scrollY;
-    const box = { left: x, top: y, right: x + width, bottom: y + height };
-    return { x, y, width, height, ...box };
+  getBoundingClientRect(): FakeRect {
+    const { x, y, width, height } = this.rect;
+    return new FakeRect(x, y - this.doc.viewport.scrollY, width, height);
   }
 
   /** How high its content is, and its box; a test sets them. */
@@ -433,9 +431,51 @@ export class FakeObserver<E> implements HostObserver {
 }
 
 /** The window: its height, how far the page is scrolled, and its listeners. */
+/** As a browser's DOMRect: its sides are getters, so a spread of it is empty. */
+export class FakeRect {
+  readonly #x: number;
+  readonly #y: number;
+  readonly #width: number;
+  readonly #height: number;
+
+  constructor(x: number, y: number, width: number, height: number) {
+    this.#x = x;
+    this.#y = y;
+    this.#width = width;
+    this.#height = height;
+  }
+
+  get x(): number {
+    return this.#x;
+  }
+  get y(): number {
+    return this.#y;
+  }
+  get width(): number {
+    return this.#width;
+  }
+  get height(): number {
+    return this.#height;
+  }
+  get left(): number {
+    return this.#x;
+  }
+  get top(): number {
+    return this.#y;
+  }
+  get right(): number {
+    return this.#x + this.#width;
+  }
+  get bottom(): number {
+    return this.#y + this.#height;
+  }
+}
+
 export class FakeViewport implements HostViewport {
   innerHeight = 0;
   scrollY = 0;
+  /** How high the page is, for `scrollTo`; endless unless a test sets it. */
+  pageHeight = Infinity;
   readonly listeners: (Listeners[number] & { passive: boolean })[] = [];
 
   addEventListener(
@@ -457,6 +497,13 @@ export class FakeViewport implements HostViewport {
   scroll(y: number): void {
     this.scrollY = y;
     this.#fire("scroll");
+  }
+
+  /** As in a browser: kept between 0 and the page's end, and heard if it moved. */
+  scrollTo(_x: number, y: number): void {
+    const end = Math.max(0, this.pageHeight - this.innerHeight);
+    const to = Math.min(end, Math.max(0, y));
+    if (to !== this.scrollY) this.scroll(to);
   }
 
   /** What a user does: make the window `height` px high. */

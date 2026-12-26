@@ -307,10 +307,12 @@ export interface Viewport {
 
 /**
  * A scrolling element, such as a list during a drag, that scrolls itself each frame
- * while the pointer is within `edge` px of its top or bottom, faster the nearer.
+ * while the pointer is within `edge` px of its top or bottom, faster the nearer. With
+ * `scrolls: "page"`, the window's top and bottom, and the page scrolls.
  */
 export interface Autoscroll<A extends Tagged> {
   readonly edge: number;
+  readonly scrolls?: "self" | "page";
   /** How far it scrolled in a frame, in px, up when negative; never 0. */
   readonly scrolled: (by: number) => A | null;
 }
