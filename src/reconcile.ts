@@ -69,9 +69,11 @@ export interface HostTarget {
 
 type Listening = { readonly capture?: true; readonly passive?: true };
 
-/** For `watch.viewport`: the window's height, its scroll and its resize. */
+/** For `watch.viewport` and `autoscroll`: the window's height, scroll and resize. */
 export interface HostViewport extends HostTarget {
   readonly innerHeight: number;
+  readonly scrollY: number;
+  scrollTo(x: number, y: number): void;
 }
 
 /** Its listeners are for Esc and Tab in an overlay, and a click outside a menu. */
@@ -309,7 +311,8 @@ export function renderer<A extends Tagged>(
     for (const mounted of [...scrolling.keys()]) {
       const view = scrolling.get(mounted);
       if (!view || pointerY === null) continue;
-      const by = scrollBy(mounted.node, view.edge, pointerY);
+      const scroller = scrollers[view.scrolls ?? "self"](mounted.node);
+      const by = scrollBy(scroller, view.edge, pointerY);
       const action = by === 0 ? null : view.scrolled(by);
       if (action) dispatch(action);
     }
@@ -317,14 +320,29 @@ export function renderer<A extends Tagged>(
   }
   // The elements whose view has `viewport`, each told in the frame after it starts, and
   // all in the frame after the window scrolls or resizes, heard only while one watches.
-  // Found when the first element watches, so that a host without one, such as deno,
-  // fails only then.
+  // The window is found when the first element watches, or a page autoscroll scrolls,
+  // so that a host without one, such as deno, fails only then. The scroller an
+  // autoscroll moves is the element's or the window's.
   const { window } = globalThis as { window?: HostViewport };
-  const viewport = () => doc.viewport ?? window ?? noViewport();
+  const viewport = (field = "watch.viewport") =>
+    doc.viewport ?? window ?? noViewport(field);
+  type Scrolls = NonNullable<Autoscroll<A>["scrolls"]>;
+  const scrollers: Record<Scrolls, (node: HostElement) => Scroller> = {
+    self: (node) => ({
+      ...node.getBoundingClientRect(),
+      at: () => node.scrollTop,
+      to: (y) => void (node.scrollTop = y),
+    }),
+    page: () => {
+      const page = viewport('autoscroll "page"');
+      const to = (y: number) => page.scrollTo(0, y);
+      return { top: 0, bottom: page.innerHeight, at: () => page.scrollY, to };
+    },
+  };
   const viewing = new Set<MountedElement<A>>();
   let due = new Set<MountedElement<A>>();
   const onViewport = () => tell(viewing);
-  const hear = toggled(viewport, [
+  const hear = toggled(() => viewport(), [
     ["scroll", onViewport, { passive: true }],
     ["resize", onViewport, { passive: true }],
   ]);
@@ -661,23 +679,29 @@ export function renderer<A extends Tagged>(
   }
 }
 
+/** What `autoscroll` scrolls: its edges on screen, how far it is scrolled, and how. */
+interface Scroller {
+  readonly top: number;
+  readonly bottom: number;
+  at(): number;
+  to(y: number): void;
+}
+
 /**
  * Scrolls by up to 20px, linearly more the nearer the pointer is to the top or bottom
  * edge, as far as the browser lets it, and returns how far.
  */
-function scrollBy(node: HostElement, edge: number, y: number): number {
-  const { top, bottom } = node.getBoundingClientRect();
+function scrollBy(scroller: Scroller, edge: number, y: number): number {
+  const { top, bottom } = scroller;
   const step = (gap: number) =>
     gap < edge ? Math.ceil(20 * Math.min(1, (edge - gap) / edge)) : 0;
-  const from = node.scrollTop;
-  node.scrollTop = from + step(bottom - y) - step(y - top);
-  return node.scrollTop - from;
+  const from = scroller.at();
+  scroller.to(from + step(bottom - y) - step(y - top));
+  return scroller.at() - from;
 }
 
-function noViewport(): never {
-  throw new Error(
-    "watch.viewport: no window, and the document gives no viewport",
-  );
+function noViewport(field: string): never {
+  throw new Error(`${field}: no window, and the document gives no viewport`);
 }
 
 function missing(id: string): never {

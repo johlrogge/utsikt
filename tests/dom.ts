@@ -436,6 +436,8 @@ export class FakeObserver<E> implements HostObserver {
 export class FakeViewport implements HostViewport {
   innerHeight = 0;
   scrollY = 0;
+  /** How high the page is, for `scrollTo`; endless unless a test sets it. */
+  pageHeight = Infinity;
   readonly listeners: (Listeners[number] & { passive: boolean })[] = [];
 
   addEventListener(
@@ -457,6 +459,13 @@ export class FakeViewport implements HostViewport {
   scroll(y: number): void {
     this.scrollY = y;
     this.#fire("scroll");
+  }
+
+  /** As in a browser: kept between 0 and the page's end, and heard if it moved. */
+  scrollTo(_x: number, y: number): void {
+    const end = Math.max(0, this.pageHeight - this.innerHeight);
+    const to = Math.min(end, Math.max(0, y));
+    if (to !== this.scrollY) this.scroll(to);
   }
 
   /** What a user does: make the window `height` px high. */
