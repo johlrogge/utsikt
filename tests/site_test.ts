@@ -1,22 +1,22 @@
 import assert from "node:assert/strict";
 import { about, entries } from "../site/build.ts";
 import { open } from "../site/page.ts";
+import { frames } from "../src/frame.ts";
 import { FakeDocument, type FakeElement } from "./dom.ts";
 
 function openPage() {
   const doc = new FakeDocument();
   const root = doc.createElement("main");
-  const scheduled: (() => void)[] = [];
   const byId = (id: string) =>
     root.all("div").find((div) => div.getAttribute("id") === id)!;
   open({
     root,
     doc,
-    schedule: (draw) => scheduled.push(draw),
+    frames: frames(doc.frame.bind(doc)),
     find: byId,
   });
   const flush = () => {
-    while (scheduled.length > 0) scheduled.shift()!();
+    while (doc.frames.length > 0) doc.tick();
   };
   flush();
   const button = (scope: FakeElement, text: string) =>

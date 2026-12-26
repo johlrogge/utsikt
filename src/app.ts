@@ -20,7 +20,7 @@ export interface Host<A, E, Screen> {
   /** Gives the function that draws a screen. */
   readonly mount: (dispatch: Dispatch<A>) => (screen: Screen) => void;
   readonly run: (effect: E, dispatch: Dispatch<A>) => void;
-  /** Calls `draw` later, once. */
+  /** Calls `draw` later, once: the renderer's `frames.draw` draws in a frame's end. */
   readonly schedule: (draw: () => void) => void;
   /** Gets what `update`, `view` or a draw threw. Without it, `console.error` does. */
   readonly report?: (error: unknown) => void;

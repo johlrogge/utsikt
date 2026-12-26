@@ -19,6 +19,7 @@ This is `lines.ts`, with utsikt's files next to it, [copied into the project](#u
 
 ```ts
 import { start, type Step } from "./app.js";
+import { frames } from "./frame.js";
 import { renderer } from "./reconcile.js";
 import { type View, viewsOf } from "./view.js";
 
@@ -69,15 +70,18 @@ function page({ draft, lines }: State): View<Action>[] {
 }
 
 const root = document.getElementById("app")!;
+const queue = frames(); // One queue for the page's frames.
 
 start({ init, update, view: page }, {
-  mount: (dispatch) => renderer(root, document, dispatch),
+  mount: (dispatch) => renderer(root, document, dispatch, { frames: queue }),
   run: () => {}, // This page has no effects.
-  schedule: (draw) => requestAnimationFrame(draw),
+  schedule: queue.draw,
 });
 ```
 
 `update` and `page` are pure functions, so they can be tested without a browser. Work such as fetching goes in `effects`, as data, and `run` performs it. An `update` that returns the state it was given, the same object, draws nothing; its effects still run.
+
+The renderer and the app share one frame queue. `queue.next` runs a callback in the next frame, once per frame however many; the renderer measures and autoscrolls in it. `queue.draw`, from a callback of the frame that runs, runs one at that frame's end, after its callbacks; from outside a frame, or from a draw, it runs in the next frame, in its turn in the queue. So an action from a measure, such as a scroll's `watch.viewport`, is drawn before the browser paints, and an action from an event waits for the next frame, one draw for all. What `next` queues in a frame goes to the following one, so neither a draw that asks for a measure nor one whose draw dispatches again loops in a frame. A callback that throws stops none of the others; the frame throws it after them. `schedule: (draw) => requestAnimationFrame(draw)` still works, a frame later, and a renderer without `frames` has its own queue. `frames(request)` runs its frames with `request`, `requestAnimationFrame` by default; in a test, `frames(doc.frame.bind(doc))` puts them on `doc.tick()` of `tests/dom.ts`.
 
 If `update` or `page` throws, the page keeps its last good state and screen, and tries again on the next action. The error goes to the host's `report`, if it has one, or else to `console.error`.
 
@@ -109,6 +113,8 @@ When the view has it, utsikt:
 - in a `modal`, keeps Tab and Shift+Tab inside, and ignores the events of the page behind it;
 - in a `menu`, gives `close` on a click outside it: right after the action of the element clicked, or at once when it has none, so a page that stops the click, as a drag handle may, doesn't keep the menu open;
 - when the view leaves it out, gives the focus back to the element that had it when it opened, if the focus was inside.
+
+Both moves of the focus, into the overlay and back to its opener, use `preventScroll`, so the page stays where it is drawn. Tab between the elements of a modal moves the focus as the browser's own Tab does, scroll and all.
 
 A `gesture`, such as `{ kind: "gesture", close: { type: "dragCancelled" } }` on the row being dragged while the drag lasts, only gives its `close` on Esc when it is the top overlay: it keeps its node, so a captured pointer stays captured, moves no focus, keeps no Tab inside and doesn't close on a click outside.
 
@@ -191,7 +197,7 @@ h(
 
 An attribute that is on or off takes two words, never `true` and `false`: its own name for on, and a word for off. `disabled` is `"disabled"` or `"enabled"`, `readonly` is `"readonly"` or `"editable"`, `required` is `"required"` or `"optional"`, `multiple` is `"multiple"` or `"single"`, and `open` on `details` is `"open"` or `"closed"`.
 
-A field or a button that the view marks with `focus: "on-create"` takes the focus when a draw creates it, and with `"select-on-create"` its text is selected too, as for a "Restore as…" field that opens with the old name in it. It takes the focus without the browser's scroll, with `preventScroll`, and is then scrolled into view to the nearest edge, so a field already in view stays where it is. A draw that keeps it leaves the focus alone, and if one draw creates several, the last one has it. One behind an open modal doesn't take the focus. Text fields give `blur` when the focus leaves them, which may be during a draw that moves the focus; a field that a draw removes gives none in `tests/dom.ts`, while a browser may give one in the middle of the draw, so a host should draw after `dispatch` returns, as `start()` does, not inside it. Each draw moves the focus at most once: to the last element in document order that asks for it, with `on-create` or with a new token (see [Focus from the state](#focus-from-state)), never one behind an open modal; else to a new overlay's first one; else back after a removal. An element that can't have the focus, such as a `div` without `tabindex`, is skipped, and the next rule applies.
+A field or a button that the view marks with `focus: "on-create"` takes the focus when a draw creates it, and with `"select-on-create"` its text is selected too, as for a "Restore as…" field that opens with the old name in it. It takes the focus without the browser's scroll, with `preventScroll`, and is then scrolled into view to the nearest edge, so a field already in view stays where it is. A draw that keeps it leaves the focus alone, and if one draw creates several, the last one has it. One behind an open modal doesn't take the focus. Text fields give `blur` when the focus leaves them, which may be during a draw that moves the focus; a field that a draw removes gives none in `tests/dom.ts`, while a browser may give one in the middle of the draw, so a host should draw after `dispatch` returns, as `start()` does, not inside it. Each draw moves the focus at most once: to the last element in document order that asks for it, with `on-create` or with a new token (see [Focus from the state](#focus-from-state)), never one behind an open modal; else to a new overlay's first one; else back after a removal, to the nearest element that can have it, with `preventScroll`, so that a windowed list that drops the focused row doesn't scroll the page away. An element that can't have the focus, such as a `div` without `tabindex`, is skipped, and the next rule applies.
 
 A file field has no `value`, since browsers throw on writing one. To clear its choice after a save, change its `key`, here a count of uploads in the state: the field is made anew.
 
@@ -854,7 +860,7 @@ const list = (s: State) =>
   ));
 ```
 
-The list has no `overflow-y` and no `scroll` listener of its own; the rest of [Long lists](#long-lists), `keep`, the focus and the CSS of the rows, holds as it is. A sticky header covers the viewport's top, so the rows under it are drawn but hidden: `update` adds the header's height to `top`, or the overscan covers it. When content above the list changes height in a draw, the list is told its new `top` in the next frame. A change without a draw is not heard, such as an image that loads above the list: the overscan covers it, or the page draws when it loads. Where there is no window, as in deno, an element that watches throws unless the `HostDocument` gives its own `viewport`, as `tests/dom.ts` does: there `doc.viewport.scroll(y)` and `doc.viewport.resize(height)` play the window's part, an element's `rect` is its place in the page, and `doc.tick()` runs the frame.
+The list has no `overflow-y` and no `scroll` listener of its own; the rest of [Long lists](#long-lists), `keep`, the focus and the CSS of the rows, holds as it is. A sticky header covers the viewport's top, so the rows under it are drawn but hidden: `update` adds the header's height to `top`, or the overscan covers it. When content above the list changes height in a draw, the list is told its new `top` in the next frame. With the app's `schedule` on the renderer's [frames](#a-small-page), the action of a scroll is drawn in the frame that measured it. A change without a draw is not heard, such as an image that loads above the list: the overscan covers it, or the page draws when it loads. Where there is no window, as in deno, an element that watches throws unless the `HostDocument` gives its own `viewport`, as `tests/dom.ts` does: there `doc.viewport.scroll(y)` and `doc.viewport.resize(height)` play the window's part, an element's `rect` is its place in the page, and `doc.tick()` runs the frame.
 
 ## Use it in a project
 

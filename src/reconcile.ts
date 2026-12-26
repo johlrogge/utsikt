@@ -1,6 +1,7 @@
 // Makes a node tree match a view. Nodes are matched by tag and key, or by tag and order
 // when there is no key. A matched node is kept, and moved if needed, never recreated.
 
+import { type Frames, frames } from "./frame.js";
 import { closed, keyed, type Opened, type Overlay, traits } from "./overlay.js";
 import {
   type Autoscroll,
@@ -86,7 +87,7 @@ export interface HostDocument extends HostTarget {
   getElementById(id: string): { inert: boolean } | null;
   /** Without them, the browser's ResizeObserver and IntersectionObserver. */
   readonly observers?: HostObservers;
-  /** Runs the callback before the next repaint; without it, requestAnimationFrame. */
+  /** The clock of a renderer's own `frames`; without it, requestAnimationFrame. */
   frame?(callback: () => void): void;
   /** Without it, the browser's window. */
   readonly viewport?: HostViewport;
@@ -167,6 +168,8 @@ type Open<A extends Tagged> = Opened<HostNode, MountedElement<A>>;
 export interface Options {
   /** The ids of elements outside the root that are inert while a modal is open. */
   readonly outside?: readonly string[];
+  /** The page's frame queue, for the app's `schedule` too; without it, its own. */
+  readonly frames?: Frames;
 }
 
 /** Returns a function that makes the children of `root` match the views it is given. */
@@ -288,8 +291,7 @@ export function renderer<A extends Tagged>(
   // While an element has `autoscroll`, the pointer's last position, captured or not,
   // and one frame loop; with none, the loop ends at its next frame.
   const scrolling = new Map<MountedElement<A>, Autoscroll<A>>();
-  const frame = doc.frame?.bind(doc) ??
-    ((callback: () => void) => void requestAnimationFrame(callback));
+  const frame = (options.frames ?? frames(doc.frame?.bind(doc))).next;
   let pointerY: number | null = null;
   let requested = false;
   const onPointermove = (e: Event) =>
@@ -416,18 +418,22 @@ export function renderer<A extends Tagged>(
   function focusAsked(
     { node, select }: { node: HostElement; select: boolean },
   ): boolean {
-    if (!root.contains(node)) return false;
-    node.focus({ preventScroll: true });
-    if (doc.activeElement !== node) return false;
+    if (!root.contains(node) || !focusOn(node)) return false;
     node.scrollIntoView({ block: "nearest" });
     if (select) node.select?.();
     return true;
   }
 
   function focusOpener({ opener }: Open<A>): boolean {
-    if (!opener || !root.contains(opener)) return false;
-    (opener as HostElement).focus();
-    return doc.activeElement === opener;
+    return opener !== null && root.contains(opener) &&
+      focusOn(opener as HostElement);
+  }
+
+  // The focus that the renderer moves on its own doesn't scroll: the user stays where
+  // they are, and an overlay is drawn where it shows. Tab inside a modal scrolls, as Tab does.
+  function focusOn(node: HostElement): boolean {
+    node.focus({ preventScroll: true });
+    return doc.activeElement === node;
   }
 
   function onKeydown(event: Event): void {
@@ -487,10 +493,9 @@ export function renderer<A extends Tagged>(
     if (!("children" in mounted)) return false;
     const { node } = mounted;
     const tabbable = node.getAttribute("tabindex") !== "-1";
-    const self = () => (node.focus(), doc.activeElement === node);
-    if (order === "tab" && tabbable && self()) return true;
+    if (order === "tab" && tabbable && focusOn(node)) return true;
     if (mounted.children.some((child) => focusIn(child, order))) return true;
-    return order === "script" && !tabbable && self();
+    return order === "script" && !tabbable && focusOn(node);
   }
 
   function emptyElement(
