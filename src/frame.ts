@@ -5,7 +5,7 @@
 export interface Frames {
   /** Runs the callback in the next frame; one frame is asked for, however many. */
   next(callback: () => void): void;
-  /** Runs the callback at the end of the frame that runs, or else in the next one. */
+  /** Runs the callback after the callbacks of the frame that queues it, or else next. */
   draw(callback: () => void): void;
 }
 
@@ -15,34 +15,48 @@ export function frames(
     void requestAnimationFrame(frame),
 ): Frames {
   let queued: (() => void)[] = [];
-  let running: (() => void)[] | null = null;
+  // The draws that this frame's callbacks queue; a draw queued by a draw, or outside
+  // a frame, goes to the next one, so nothing loops in a frame.
+  let ending: (() => void)[] | null = null;
   const next = (callback: () => void) => {
-    if (queued.length === 0) request(frame);
     queued.push(callback);
+    if (queued.length === 1) request(frame);
   };
-  // What `next` queues in a frame is for the following one, so nothing loops in a
-  // frame, and a draw comes after the frame's callbacks. One that throws stops none of
-  // the others: the frame throws it after them.
+  // One callback that throws stops none of the others: the frame throws it after them.
   function frame(): void {
-    running = queued;
-    queued = [];
     const errors: unknown[] = [];
-    for (const callback of running) {
-      try {
-        callback();
-      } catch (error) {
-        errors.push(error);
+    const run = (callbacks: (() => void)[]) => {
+      for (const callback of callbacks) {
+        try {
+          callback();
+        } catch (error) {
+          errors.push(error);
+        }
       }
-    }
-    running = null;
+    };
+    const now = queued;
+    queued = [];
+    ending = [];
+    run(now);
+    const draws = ending;
+    ending = null;
+    run(draws);
+    if (errors.length > 1) throw new AggregateError(errors);
     if (errors.length === 1) throw errors[0];
-    if (errors.length > 1) {
-      throw new AggregateError(errors, "frame callbacks threw");
-    }
   }
+  // A draw that waits for the next frame runs there in its turn, as a draw.
+  const drawing = (callback: () => void) => () => {
+    const ends = ending;
+    ending = null;
+    try {
+      callback();
+    } finally {
+      ending = ends;
+    }
+  };
   return {
     next,
     draw: (callback) =>
-      void (running ? running.push(callback) : next(callback)),
+      void (ending ? ending.push(callback) : next(drawing(callback))),
   };
 }

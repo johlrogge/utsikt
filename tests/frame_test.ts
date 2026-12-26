@@ -46,8 +46,33 @@ Deno.test("a draw in a frame runs at its end, after the frame's callbacks", () =
     });
   });
   doc.tick();
+  assert.deepEqual(ran, ["a", "b", "draw a", "draw b"]);
+  assert.equal(doc.frames.length, 1, "a draw queued by a draw is for the next");
+  doc.tick();
   assert.deepEqual(ran, ["a", "b", "draw a", "draw b", "draw in a draw"]);
   assert.deepEqual(doc.frames, []);
+});
+
+Deno.test("a draw that dispatches a draw again gives one draw per frame", () => {
+  const { doc, queue, ran } = setup();
+  const draw = () => {
+    ran.push("draw");
+    queue.draw(draw);
+  };
+  queue.next(() => queue.draw(draw));
+  for (let frame = 1; frame <= 3; frame++) {
+    doc.tick();
+    assert.equal(ran.length, frame);
+    assert.equal(doc.frames.length, 1);
+  }
+});
+
+Deno.test("a request that runs the frame at once runs the callback in it", () => {
+  const queue = frames((frame) => frame());
+  const ran: string[] = [];
+  queue.next(() => ran.push("a"));
+  queue.draw(() => ran.push("draw"));
+  assert.deepEqual(ran, ["a", "draw"]);
 });
 
 Deno.test("next in a frame goes to the following frame, so nothing loops", () => {
@@ -80,6 +105,18 @@ Deno.test("a callback that throws stops none of the others, and the frame throws
   queue.next(log("c"));
   doc.tick();
   assert.deepEqual(ran, ["b", "draw", "c"]);
+});
+
+Deno.test("after a waiting draw that throws, a callback's draw is at the end", () => {
+  const { doc, queue, ran, log } = setup();
+  queue.draw(() => {
+    throw new Error("draw");
+  });
+  queue.next(() => queue.draw(log("draw b")));
+  queue.next(log("c"));
+  assert.throws(() => doc.tick(), /draw/);
+  assert.deepEqual(ran, ["c", "draw b"]);
+  assert.deepEqual(doc.frames, []);
 });
 
 Deno.test("a frame whose callbacks throw twice throws both", () => {
