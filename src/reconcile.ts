@@ -418,18 +418,22 @@ export function renderer<A extends Tagged>(
   function focusAsked(
     { node, select }: { node: HostElement; select: boolean },
   ): boolean {
-    if (!root.contains(node)) return false;
-    node.focus({ preventScroll: true });
-    if (doc.activeElement !== node) return false;
+    if (!root.contains(node) || !focusOn(node)) return false;
     node.scrollIntoView({ block: "nearest" });
     if (select) node.select?.();
     return true;
   }
 
   function focusOpener({ opener }: Open<A>): boolean {
-    if (!opener || !root.contains(opener)) return false;
-    (opener as HostElement).focus();
-    return doc.activeElement === opener;
+    return opener !== null && root.contains(opener) &&
+      focusOn(opener as HostElement);
+  }
+
+  // The focus that the renderer moves on its own doesn't scroll: the user stays where
+  // they are, and an overlay is drawn where it shows. Tab inside a modal scrolls, as Tab does.
+  function focusOn(node: HostElement): boolean {
+    node.focus({ preventScroll: true });
+    return doc.activeElement === node;
   }
 
   function onKeydown(event: Event): void {
@@ -489,10 +493,9 @@ export function renderer<A extends Tagged>(
     if (!("children" in mounted)) return false;
     const { node } = mounted;
     const tabbable = node.getAttribute("tabindex") !== "-1";
-    const self = () => (node.focus(), doc.activeElement === node);
-    if (order === "tab" && tabbable && self()) return true;
+    if (order === "tab" && tabbable && focusOn(node)) return true;
     if (mounted.children.some((child) => focusIn(child, order))) return true;
-    return order === "script" && !tabbable && self();
+    return order === "script" && !tabbable && focusOn(node);
   }
 
   function emptyElement(
