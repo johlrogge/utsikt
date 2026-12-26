@@ -166,3 +166,14 @@ Deno.test("a windowed list in a page that scrolls draws the rows in the window",
   doc.tick();
   assert.deepEqual(drawn(), [100, 101, 102, 103]);
 });
+
+// Deno has no window, so a document without a viewport has none to watch.
+Deno.test("an element that watches with no window and no viewport throws", () => {
+  const { doc, render } = setup();
+  Object.defineProperty(doc, "viewport", { value: undefined });
+  render([h("ul", {})]);
+  assert.throws(
+    () => render([watched("a")]),
+    /watch\.viewport: no window, and the document gives no viewport/,
+  );
+});

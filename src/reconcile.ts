@@ -229,7 +229,7 @@ export function renderer<A extends Tagged>(
   }
   // The document hears from this renderer only while an overlay is open, so a page
   // that is dropped, or drawn empty first, leaves nothing behind.
-  const listen = toggled(doc, [
+  const listen = toggled(() => doc, [
     ["keydown", onKeydown],
     ["click", onClickBegins, { capture: true }],
   ]);
@@ -287,7 +287,7 @@ export function renderer<A extends Tagged>(
   let requested = false;
   const onPointermove = (e: Event) =>
     void (pointerY = (e as PointerEvent).clientY);
-  const track = toggled(doc, [["pointermove", onPointermove, {
+  const track = toggled(() => doc, [["pointermove", onPointermove, {
     capture: true,
   }]]);
   function autoscroll(mounted: MountedElement<A>, view?: Autoscroll<A>): void {
@@ -317,8 +317,10 @@ export function renderer<A extends Tagged>(
   }
   // The elements whose view has `viewport`, each told in the frame after it starts, and
   // all in the frame after the window scrolls or resizes, heard only while one watches.
-  // Read through globalThis, so that a host without a window fails only when it watches.
-  const viewport = doc.viewport ?? globalThis.window;
+  // Found when the first element watches, so that a host without one, such as deno,
+  // fails only then.
+  const { window } = globalThis as { window?: HostViewport };
+  const viewport = () => doc.viewport ?? window ?? noViewport();
   const viewing = new Set<MountedElement<A>>();
   let due = new Set<MountedElement<A>>();
   const onViewport = () => tell(viewing);
@@ -342,8 +344,10 @@ export function renderer<A extends Tagged>(
     const told = due;
     due = new Set();
     for (const { node, watch } of told) {
-      const top = -node.getBoundingClientRect().top;
-      const action = watch?.viewport?.({ top, height: viewport.innerHeight });
+      const action = watch?.viewport?.({
+        top: -node.getBoundingClientRect().top,
+        height: viewport().innerHeight,
+      });
       if (action) dispatch(action);
     }
   }
@@ -670,6 +674,12 @@ function scrollBy(node: HostElement, edge: number, y: number): number {
   return node.scrollTop - from;
 }
 
+function noViewport(): never {
+  throw new Error(
+    "watch.viewport: no window, and the document gives no viewport",
+  );
+}
+
 function missing(id: string): never {
   throw new Error(`outside: no element with id "${id}"`);
 }
@@ -682,17 +692,16 @@ type Listener = readonly [
 
 /** Adds the listeners when turned on, and removes them when turned off. */
 function toggled(
-  target: HostTarget,
+  target: () => HostTarget,
   listeners: readonly Listener[],
 ): (on: boolean) => void {
   let listening = false;
   return (on) => {
     if (on === listening) return;
+    const at = target();
     listening = on;
     const change = on ? "addEventListener" : "removeEventListener";
-    for (const [type, l, options] of listeners) {
-      target[change](type, l, options);
-    }
+    for (const [type, l, options] of listeners) at[change](type, l, options);
   };
 }
 

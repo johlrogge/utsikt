@@ -861,7 +861,7 @@ const list = (s: State) =>
   ));
 ```
 
-The list has no `overflow-y` and no `scroll` listener of its own; the rest of [Long lists](#long-lists), `keep`, the focus and the CSS of the rows, holds as it is. A sticky header covers the viewport's top, so the rows under it are drawn but hidden: `update` adds the header's height to `top`, or the overscan covers it. A `HostDocument` may give its own `viewport`, as `tests/dom.ts` does: there `doc.viewport.scroll(y)` and `doc.viewport.resize(height)` play the window's part, an element's `rect` is its place in the page, and `doc.tick()` runs the frame.
+The list has no `overflow-y` and no `scroll` listener of its own; the rest of [Long lists](#long-lists), `keep`, the focus and the CSS of the rows, holds as it is. A sticky header covers the viewport's top, so the rows under it are drawn but hidden: `update` adds the header's height to `top`, or the overscan covers it. Only a scroll or a resize of the window is heard: when the list moves without one, as when content above it changes height, the next action comes with the next scroll or resize. Where there is no window, as in deno, an element that watches throws unless the `HostDocument` gives its own `viewport`, as `tests/dom.ts` does: there `doc.viewport.scroll(y)` and `doc.viewport.resize(height)` play the window's part, an element's `rect` is its place in the page, and `doc.tick()` runs the frame.
 
 ## Use it in a project
 

@@ -11,8 +11,8 @@ From MDMA (question 1199, quoted): "A windowed list inside a page that scrolls: 
 - `watch.viewport: (seen: { top: number; height: number }) => A | null` on any element, beside `resized` and `shown`. `top` is how far the viewport's top is below the element's top (`-rect.top`), `height` the viewport's height: just what `windowed`'s `Window` takes, which clamps both.
 - The renderer listens to the window's scroll and resize once, while any element watches, and gives each watcher one action per frame (through `frame`), and one when it starts watching.
 - A sticky header: the app adds its height to `top`, or overscan covers it; no option for it.
-- Host: `HostDocument` gets an optional `viewport: HostViewport` (`innerHeight`, and the listeners of `HostTarget`, which the document now shares), the browser's window without it. The fake DOM has `doc.viewport`, with `scroll(y)` and `resize(height)`; an element's `rect` is its place in the page, less the window's scroll.
-- Built: 54 lines in src (net), plus tests/viewport_test.ts and a README section "A long list in a page that scrolls".
+- Host: `HostDocument` gets an optional `viewport: HostViewport` (`innerHeight`, and the listeners of `HostTarget`, which the document now shares), the browser's window without it; an element that watches with neither throws. Only scroll and resize are heard: a list moved by content above it is told at the next one. The fake DOM has `doc.viewport`, with `scroll(y)` and `resize(height)`; an element's `rect` is its place in the page, less the window's scroll.
+- Built: 67 lines in src (net), plus tests/viewport_test.ts and a README section "A long list in a page that scrolls".
 
 ## Done when
 
