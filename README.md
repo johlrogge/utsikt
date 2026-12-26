@@ -19,6 +19,7 @@ This is `lines.ts`, with utsikt's files next to it, [copied into the project](#u
 
 ```ts
 import { start, type Step } from "./app.js";
+import { frames } from "./frame.js";
 import { renderer } from "./reconcile.js";
 import { type View, viewsOf } from "./view.js";
 
@@ -69,15 +70,18 @@ function page({ draft, lines }: State): View<Action>[] {
 }
 
 const root = document.getElementById("app")!;
+const queue = frames(); // One queue for the page's frames.
 
 start({ init, update, view: page }, {
-  mount: (dispatch) => renderer(root, document, dispatch),
+  mount: (dispatch) => renderer(root, document, dispatch, { frames: queue }),
   run: () => {}, // This page has no effects.
-  schedule: (draw) => requestAnimationFrame(draw),
+  schedule: queue.draw,
 });
 ```
 
 `update` and `page` are pure functions, so they can be tested without a browser. Work such as fetching goes in `effects`, as data, and `run` performs it.
+
+The renderer and the app share one frame queue. `queue.next` runs a callback in the next frame, once per frame however many; the renderer measures and autoscrolls in it. `queue.draw` runs one at the end of the frame that runs, after its callbacks, or else in the next one. So an action from a measure, such as a scroll's `watch.viewport`, is drawn before the browser paints, and an action from an event waits for the next frame, one draw for all. What `next` queues in a frame goes to the following one, so a draw that asks for a measure never loops in a frame. A callback that throws stops none of the others; the frame throws it after them. `schedule: (draw) => requestAnimationFrame(draw)` still works, a frame later, and a renderer without `frames` has its own queue. `frames(request)` runs its frames with `request`, `requestAnimationFrame` by default; in a test, `frames(doc.frame.bind(doc))` puts them on `doc.tick()` of `tests/dom.ts`.
 
 If `update` or `page` throws, the page keeps its last good state and screen, and tries again on the next action. The error goes to the host's `report`, if it has one, or else to `console.error`.
 
@@ -854,7 +858,7 @@ const list = (s: State) =>
   ));
 ```
 
-The list has no `overflow-y` and no `scroll` listener of its own; the rest of [Long lists](#long-lists), `keep`, the focus and the CSS of the rows, holds as it is. A sticky header covers the viewport's top, so the rows under it are drawn but hidden: `update` adds the header's height to `top`, or the overscan covers it. When content above the list changes height in a draw, the list is told its new `top` in the next frame. A change without a draw is not heard, such as an image that loads above the list: the overscan covers it, or the page draws when it loads. Where there is no window, as in deno, an element that watches throws unless the `HostDocument` gives its own `viewport`, as `tests/dom.ts` does: there `doc.viewport.scroll(y)` and `doc.viewport.resize(height)` play the window's part, an element's `rect` is its place in the page, and `doc.tick()` runs the frame.
+The list has no `overflow-y` and no `scroll` listener of its own; the rest of [Long lists](#long-lists), `keep`, the focus and the CSS of the rows, holds as it is. A sticky header covers the viewport's top, so the rows under it are drawn but hidden: `update` adds the header's height to `top`, or the overscan covers it. When content above the list changes height in a draw, the list is told its new `top` in the next frame. With the app's `schedule` on the renderer's [frames](#a-small-page), the action of a scroll is drawn in the frame that measured it. A change without a draw is not heard, such as an image that loads above the list: the overscan covers it, or the page draws when it loads. Where there is no window, as in deno, an element that watches throws unless the `HostDocument` gives its own `viewport`, as `tests/dom.ts` does: there `doc.viewport.scroll(y)` and `doc.viewport.resize(height)` play the window's part, an element's `rect` is its place in the page, and `doc.tick()` runs the frame.
 
 ## Use it in a project
 

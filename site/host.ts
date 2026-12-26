@@ -1,15 +1,16 @@
 // How the site runs each example: as its own utsikt app, drawn in its own element. The
-// examples have no effects. What one throws goes to `failed`, and each good draw to
+// examples have no effects, and share the page's frames. What one throws goes to `failed`, and each good draw to
 // `drew`, so that the page can show what went wrong, outside the example.
 
 import { type App, start } from "./app.js";
+import type { Frames } from "./frame.js";
 import { type HostDocument, type HostElement, renderer } from "./reconcile.js";
 import type { Tagged, View } from "./view.js";
 
 export interface Place {
   readonly root: HostElement;
   readonly doc: HostDocument;
-  readonly schedule: (draw: () => void) => void;
+  readonly frames: Frames;
   readonly failed: (error: unknown) => void;
   readonly drew: () => void;
 }
@@ -20,14 +21,16 @@ export function mount<S, A extends Tagged>(
 ): void {
   start(app, {
     mount: (dispatch) => {
-      const draw = renderer(place.root, place.doc, dispatch);
+      const draw = renderer(place.root, place.doc, dispatch, {
+        frames: place.frames,
+      });
       return (views) => {
         draw(views);
         place.drew();
       };
     },
     run: () => {},
-    schedule: place.schedule,
+    schedule: place.frames.draw,
     report: place.failed,
   });
 }
