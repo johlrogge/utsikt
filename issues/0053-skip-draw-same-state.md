@@ -1,5 +1,5 @@
 ---
-status: doing
+status: done
 ---
 
 # No draw when update keeps the state

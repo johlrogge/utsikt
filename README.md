@@ -77,7 +77,7 @@ start({ init, update, view: page }, {
 });
 ```
 
-`update` and `page` are pure functions, so they can be tested without a browser. Work such as fetching goes in `effects`, as data, and `run` performs it.
+`update` and `page` are pure functions, so they can be tested without a browser. Work such as fetching goes in `effects`, as data, and `run` performs it. An `update` that returns the state it was given, the same object, draws nothing; its effects still run.
 
 If `update` or `page` throws, the page keeps its last good state and screen, and tries again on the next action. The error goes to the host's `report`, if it has one, or else to `console.error`.
 

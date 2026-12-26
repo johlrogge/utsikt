@@ -34,11 +34,12 @@ export function start<S, A extends Tagged, E, Screen>(
   let scheduled = false;
   const report = host.report ?? console.error;
   const draw = host.mount(dispatch);
-  enter(app.init);
+  enter(app.init, true);
   return dispatch;
 
   // An update or view that throws changes nothing: the state, and what is drawn, stay
-  // the last good ones. The next action tries again.
+  // the last good ones. The next action tries again. `update` is pure, so an action that
+  // keeps the state, by reference, would draw the same screen, and schedules no draw.
   function dispatch(action: A): void {
     let step: Step<S, E>;
     try {
@@ -46,12 +47,12 @@ export function start<S, A extends Tagged, E, Screen>(
     } catch (error) {
       return report(error);
     }
-    enter(step);
+    enter(step, step.state !== state);
   }
 
-  function enter(step: Step<S, E>): void {
+  function enter(step: Step<S, E>, changed: boolean): void {
     state = step.state;
-    if (!scheduled) {
+    if (changed && !scheduled) {
       scheduled = true;
       host.schedule(() => {
         scheduled = false;

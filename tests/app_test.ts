@@ -87,3 +87,59 @@ Deno.test("a view that throws draws nothing, is reported, and the next change dr
   flush();
   assert.deepEqual(drawn, ["sum 0", "sum 3"]);
 });
+
+type Kept = { type: "add"; n: number } | { type: "keep"; effect: string };
+
+const keeping: App<{ sum: number }, Kept, string, string> = {
+  init: { state: { sum: 0 }, effects: [] },
+  update: (state, action) =>
+    action.type === "keep"
+      ? { state, effects: [action.effect] }
+      : { state: { sum: state.sum + action.n }, effects: [] },
+  view: (state) => `sum ${state.sum}`,
+};
+
+function startKeeping() {
+  const scheduled: (() => void)[] = [];
+  const drawn: string[] = [];
+  const effects: string[] = [];
+  const dispatch = start(keeping, {
+    mount: () => (screen) => drawn.push(screen),
+    run: (effect) => effects.push(effect),
+    schedule: (draw) => scheduled.push(draw),
+  });
+  const flush = () => scheduled.splice(0).forEach((draw) => draw());
+  return { dispatch, flush, scheduled, drawn, effects };
+}
+
+Deno.test("an update that keeps the state schedules no draw, and its effects run", () => {
+  const { dispatch, flush, scheduled, drawn, effects } = startKeeping();
+  flush();
+  assert.deepEqual(drawn, ["sum 0"]);
+  dispatch({ type: "keep", effect: "a" });
+  dispatch({ type: "keep", effect: "b" });
+  assert.equal(scheduled.length, 0);
+  flush();
+  assert.deepEqual(drawn, ["sum 0"]);
+  assert.deepEqual(effects, ["a", "b"]);
+});
+
+Deno.test("new states draw once per frame, however many actions", () => {
+  const { dispatch, flush, scheduled, drawn } = startKeeping();
+  flush();
+  for (let n = 1; n <= 5; n++) dispatch({ type: "add", n });
+  assert.equal(scheduled.length, 1);
+  flush();
+  assert.deepEqual(drawn, ["sum 0", "sum 15"]);
+});
+
+Deno.test("a kept state after a new one in a frame keeps the draw of the new one", () => {
+  const { dispatch, flush, scheduled, drawn, effects } = startKeeping();
+  flush();
+  dispatch({ type: "add", n: 2 });
+  dispatch({ type: "keep", effect: "a" });
+  assert.equal(scheduled.length, 1);
+  flush();
+  assert.deepEqual(drawn, ["sum 0", "sum 2"]);
+  assert.deepEqual(effects, ["a"]);
+});
