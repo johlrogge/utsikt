@@ -363,18 +363,18 @@ export function renderer<A extends Tagged>(
     due = true;
     frame(viewFrame);
   }
-  // An action may draw away an element that comes later in the frame: the map's
-  // iteration skips it.
+  // An action may draw away an element that comes later in the frame, or add one: the
+  // map's iteration skips the one and tells the other in this frame.
   function viewFrame(): void {
     due = false;
     for (const [mounted, last] of viewing) {
-      const seen = {
+      const place = {
         top: -mounted.node.getBoundingClientRect().top,
         height: viewport().innerHeight,
       };
-      if (last?.top === seen.top && last.height === seen.height) continue;
-      viewing.set(mounted, seen);
-      const action = mounted.watch?.viewport?.(seen);
+      if (last?.top === place.top && last.height === place.height) continue;
+      viewing.set(mounted, place);
+      const action = mounted.watch?.viewport?.(place);
       if (action) dispatch(action);
     }
   }

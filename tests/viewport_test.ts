@@ -190,6 +190,36 @@ Deno.test("viewport tells nothing for a scroll that doesn't move the element", (
   });
 });
 
+Deno.test("an action that draws away a later watcher in the frame leaves it untold", () => {
+  const doc = new FakeDocument();
+  const root = doc.createElement("main");
+  const actions: Action[] = [];
+  const draw = renderer<Action>(root, doc, (action) => {
+    actions.push(action);
+    draw([watched("a")]);
+  });
+  draw([watched("a"), watched("b")]);
+  doc.tick();
+  doc.tick();
+  assert.deepEqual(actions.map((a) => a.id), ["a"]);
+});
+
+Deno.test("a watcher that an action's draw adds is told in the same frame", () => {
+  const doc = new FakeDocument();
+  const root = doc.createElement("main");
+  const actions: Action[] = [];
+  const draw = renderer<Action>(root, doc, (action) => {
+    actions.push(action);
+    draw([watched("a"), watched("b")]);
+  });
+  draw([watched("a")]);
+  doc.tick();
+  assert.deepEqual(actions.map((a) => a.id), ["a", "b"]);
+  doc.tick();
+  assert.equal(actions.length, 2);
+  assert.deepEqual(doc.frames, []);
+});
+
 // A list of 1,000 rows of 50px, 300px below the top of a page that scrolls.
 type State = { top: number; height: number };
 type Seen = { type: "seen" } & Viewport;
