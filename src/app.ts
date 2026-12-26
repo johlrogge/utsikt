@@ -32,6 +32,9 @@ export function start<S, A extends Tagged, E, Screen>(
 ): Dispatch<A> {
   let state = app.init.state;
   let scheduled = false;
+  // The state last viewed and its screen: `update` and `view` are pure, so an action
+  // that keeps the state, by reference, draws the same screen again, as `memo` skips.
+  let shown: { readonly state: S; readonly screen: Screen } | null = null;
   const report = host.report ?? console.error;
   const draw = host.mount(dispatch);
   enter(app.init);
@@ -49,6 +52,13 @@ export function start<S, A extends Tagged, E, Screen>(
     enter(step);
   }
 
+  function screen(): Screen {
+    if (shown === null || shown.state !== state) {
+      shown = { state, screen: app.view(state) };
+    }
+    return shown.screen;
+  }
+
   function enter(step: Step<S, E>): void {
     state = step.state;
     if (!scheduled) {
@@ -56,7 +66,7 @@ export function start<S, A extends Tagged, E, Screen>(
       host.schedule(() => {
         scheduled = false;
         try {
-          draw(app.view(state));
+          draw(screen());
         } catch (error) {
           report(error);
         }

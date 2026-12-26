@@ -835,3 +835,23 @@ export function typedPerTag(): void {
   // The browser's own DOM fits the Host types.
   renderer<Action>(document.body, document, () => {});
 }
+
+Deno.test("the same views draw again after a newer draw, nested in a blur", () => {
+  const doc = new FakeDocument();
+  const root = doc.createElement("main");
+  const page = (text: string, when: number): View<Action>[] => [
+    h("input", { name: "a", value: "", on: { blur: { type: "typed", text } } }),
+    h("input", { name: "b", value: "", focus: { when } }),
+    h("p", {}, text),
+  ];
+  const newer = page("2", 1);
+  // A synchronous host: the blur's action draws at once, inside the draw.
+  const render = renderer<Action>(root, doc, () => render(newer));
+  render(page("0", 0));
+  root.all("input")[0]!.focus();
+  const views = page("1", 1);
+  render(views);
+  assert.equal(root.all("p")[0]!.text, "2");
+  render(views);
+  assert.equal(root.all("p")[0]!.text, "1", "not taken for the last draw");
+});

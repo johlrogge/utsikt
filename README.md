@@ -79,7 +79,7 @@ start({ init, update, view: page }, {
 });
 ```
 
-`update` and `page` are pure functions, so they can be tested without a browser. Work such as fetching goes in `effects`, as data, and `run` performs it.
+`update` and `page` are pure functions, so they can be tested without a browser. Work such as fetching goes in `effects`, as data, and `run` performs it. An `update` that returns the state it was given, the same object, draws the last screen again without calling `page`, and the renderer, given the views it drew last, only writes back the elements whose event gave an action; its effects still run.
 
 The renderer and the app share one frame queue. `queue.next` runs a callback in the next frame, once per frame however many; the renderer measures and autoscrolls in it. `queue.draw`, from a callback of the frame that runs, runs one at that frame's end, after its callbacks; from outside a frame, or from a draw, it runs in the next frame, in its turn in the queue. So an action from a measure, such as a scroll's `watch.viewport`, is drawn before the browser paints, and an action from an event waits for the next frame, one draw for all. What `next` queues in a frame goes to the following one, so neither a draw that asks for a measure nor one whose draw dispatches again loops in a frame. A callback that throws stops none of the others; the frame throws it after them. `schedule: (draw) => requestAnimationFrame(draw)` still works, a frame later, and a renderer without `frames` has its own queue. `frames(request)` runs its frames with `request`, `requestAnimationFrame` by default; in a test, `frames(doc.frame.bind(doc))` puts them on `doc.tick()` of `tests/dom.ts`.
 
@@ -126,7 +126,7 @@ A modal ignores the page behind it inside the root only. When the root is not th
 renderer(root, document, dispatch, { outside: ["nav", "status"] });
 ```
 
-While a `modal` is open, even under a menu or a gesture, the renderer makes them `inert`, for clicks, links, the focus and screen readers. When the last modal closes it clears `inert` on them, even on one that the page had made inert itself. A menu or a gesture alone makes nothing inert. The renderer looks the ids up when a modal opens, and clears the same nodes when it closes, so a named element must stay the same node while a modal is open. An id with no element in the document then throws, naming it, after the draw has given the modal the focus; the next draw with a modal open tries again. The renderer is the one owner of `inert` on those elements: no other code sets it on them, and two renderers must not name the same id.
+While a `modal` is open, even under a menu or a gesture, the renderer makes them `inert`, for clicks, links, the focus and screen readers. When the last modal closes it clears `inert` on them, even on one that the page had made inert itself. A menu or a gesture alone makes nothing inert. The renderer looks the ids up when a modal opens, and clears the same nodes when it closes, so a named element must stay the same node while a modal is open. An id with no element in the document then throws, naming it, after the draw has given the modal the focus; the next draw with a modal open tries again, though not one given the very views of the last draw, which writes back only what the user changed. The renderer is the one owner of `inert` on those elements: no other code sets it on them, and two renderers must not name the same id.
 
 ### Placing a menu
 
@@ -194,6 +194,8 @@ h(
   h("button", { type: "submit" }, "Save"),
 );
 ```
+
+A field shows the `value` of the state. Each draw writes the attributes it last drew back to every element whose event gave an action since, in a row that `memo` skipped too, so an update that returns the state it was given refuses the keystroke, a `change` or a `details` toggle. An event whose handler gives `null` is ignored, and its field is left as the user has it, as during a composition, until a draw writes the field; so is a field drawn without a `value`.
 
 An attribute that is on or off takes two words, never `true` and `false`: its own name for on, and a word for off. `disabled` is `"disabled"` or `"enabled"`, `readonly` is `"readonly"` or `"editable"`, `required` is `"required"` or `"optional"`, `multiple` is `"multiple"` or `"single"`, and `open` on `details` is `"open"` or `"closed"`.
 
@@ -406,7 +408,7 @@ h("ul", {
 
 Each frame, with the pointer within `edge` px of the element's top or bottom, it scrolls by up to 20px, linearly more the nearer the edge, and 20px at it or beyond it, only as far as the browser lets it. Only `clientY` counts: a pointer above the list scrolls it whatever its `clientX`, as a browser's own autoscroll does. `scrolled` gets the distance, negative when up, and never 0, so a drop index that depends on the scroll follows while the pointer stands still. The pointer's position comes from the document's `pointermove`, in the capture phase, so a captured pointer counts; there is none until the first move. While an element has the field, the renderer runs one frame loop and that listener; with none, the loop ends at its next frame and the listener goes, so a page drawn empty leaves neither. A `HostDocument` may give its own `frame`, as `tests/dom.ts` does: there `doc.tick()` runs the frames queued so far, `doc.frames` holds them, and a test sets `rect`, `scrollHeight` and `clientHeight`, and `scrollTop` stays between 0 and their difference.
 
-With `scrolls: "page"`, for a list in [a page that scrolls](#a-long-list-in-a-page-that-scrolls), the edges are the window's top and bottom, 0 and `innerHeight`, and the page scrolls, with `scrollTo`, from the window's `scrollY`; `scrolled` gets what the page took, the same way, and a `watch.viewport` on the list follows from the window's `scroll`. The default, `"self"`, scrolls the element. `"page"` is for one dragged list at a time: two lists with it each scroll the window in a frame. In `tests/dom.ts`, `doc.viewport.scrollTo` stays between 0 and `pageHeight` less `innerHeight`.
+With `scrolls: "page"`, for a list in [a page that scrolls](#a-long-list-in-a-page-that-scrolls), the edges are the window's top and bottom, 0 and `innerHeight`, and the page scrolls, with `scrollTo`, from the window's `scrollY`; `scrolled` gets what the page took, the same way, and a `watch.viewport` on the list is measured in the same frame, so the step and the rows it brings are drawn before the browser paints. The default, `"self"`, scrolls the element. `"page"` is for one dragged list at a time: two lists with it each scroll the window in a frame. In `tests/dom.ts`, `doc.viewport.scrollTo` stays between 0 and `pageHeight` less `innerHeight`.
 
 ## Drag to reorder
 
@@ -749,7 +751,7 @@ const like = (s: State, id: number): State => ({
 
 The template is hoisted, a function defined once, like `row` above: an inline closure, `memo("li", t.id, (t) => row(t, s.playing), t)`, is a new function on every draw and never skips, which is safe but no faster. What the row shows comes from its `data` alone: a value that the template reads from elsewhere isn't seen until the data or the template changes. Reordered rows move without being drawn again. A skipped row keeps its events, `watch`, overlays and focus as they were, since nothing in it changed.
 
-The known cost: a skipped row isn't written again, so a value that other code put on its nodes, or that the user typed in a field in it, stays until its data changes. `bench/draw_bench.ts` times a redraw with one row changed, plain rows against `memo` rows, on the fake DOM: `just bench`.
+The known cost: a skipped row isn't written again, so a value that other code put on its nodes stays until its data changes. `bench/draw_bench.ts` times a redraw with one row changed, plain rows against `memo` rows, on the fake DOM: `just bench`.
 
 ## Long lists
 
@@ -844,7 +846,7 @@ Rows of measured heights, fetching rows by range, find in page over rows not dra
 
 ## A long list in a page that scrolls
 
-When the page scrolls, not the list, `watch.viewport` gives `windowed` its `top` and `height`. It tells `{ top, height }`: how far the viewport's top is below the element's top, `-rect.top` of its bounding rect, and the window's `innerHeight`. Above the list, `top` is negative, and `windowed` keeps it between 0 and the end. Each watching element is measured in the frame after a draw, and in the frame after the window scrolls or resizes, once however many draws and events came, one rect read per element. It is told only when its `top` or `height` changed since it was last told, so the draw after its action tells nothing, and a scroll that leaves it where it was neither. An element that starts watching, as a new node or with `viewport` put back, is told anew. It may give `null`. The renderer hears the window's `scroll`, passive, and `resize` only while an element watches:
+When the page scrolls, not the list, `watch.viewport` gives `windowed` its `top` and `height`. It tells `{ top, height }`: how far the viewport's top is below the element's top, `-rect.top` of its bounding rect, and the window's `innerHeight`. Above the list, `top` is negative, and `windowed` keeps it between 0 and the end. Each watching element is measured in the frame after a draw that wrote, created, moved or removed a node, or scrolled one into view for the focus, and in the frame after the window scrolls or resizes, once however many draws and events came, one rect read per element. It is told only when its `top` or `height` changed since it was last told, so the draw after its action tells nothing, and a scroll that leaves it where it was neither. An element that starts watching, as a new node or with `viewport` put back, is told anew. It may give `null`. The renderer hears the window's `scroll`, passive, and `resize` only while an element watches:
 
 ```ts
 const list = (s: State) =>

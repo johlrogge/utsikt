@@ -148,3 +148,30 @@ Deno.test("a windowed list that watches the viewport follows a page autoscroll",
   assert.equal(seen.top, 60);
   assert.deepEqual(drawn(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
 });
+
+Deno.test("a page autoscroll measures the list once per frame", () => {
+  const doc = new FakeDocument();
+  doc.viewport.innerHeight = 500;
+  const root = doc.createElement("main");
+  const render = renderer<PageAction>(root, doc, () => {});
+  render([g("ul", {
+    watch: { viewport: (v) => ({ type: "seen", ...v }) },
+    autoscroll: {
+      edge: 40,
+      scrolls: "page",
+      scrolled: (by) => ({ type: "scrolled", by }),
+    },
+  })]);
+  const ul = root.all("ul")[0]!;
+  let reads = 0;
+  const read = ul.getBoundingClientRect.bind(ul);
+  ul.getBoundingClientRect = () => (reads++, read());
+  doc.tick();
+  doc.dispatch(null, "pointermove", { clientY: 500 });
+  for (let frame = 1; frame <= 3; frame++) {
+    reads = 0;
+    doc.tick();
+    assert.equal(reads, 1, `frame ${frame}`);
+  }
+  assert.equal(doc.viewport.scrollY, 60);
+});

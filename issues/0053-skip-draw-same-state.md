@@ -1,5 +1,5 @@
 ---
-status: doing
+status: done
 ---
 
 # No draw when update keeps the state
@@ -14,3 +14,7 @@ From MDMA (question 1293, finding 1, quoted): "`start` draws after every action 
 ## Done when
 
 - An action whose update returns the state it was given gives no draw, tested; an action that gives a new state still draws once per frame.
+
+## Cost
+
+- src/app.ts: +10 lines (11 added, 1 removed). After review, an action that keeps the state still schedules, and draws the screen it last drew, the same object, without `view`; the renderer then only writes the typed fields back (#56). A view that threw is tried again on the next action.
