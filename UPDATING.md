@@ -55,6 +55,16 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.23.0
+
+- **Changed:**
+  - A windowed list in a page that scrolls (#49): `watch.viewport: ({ top, height }) => A | null` on any element gives, once per frame on the window's scroll and resize and once when it starts watching, how far the viewport's top is below the element's top and the viewport's height: what `windowed`'s `Window` takes. Only scroll and resize are heard. See "A long list in a page that scrolls" in `README.md`.
+  - The updated logo (#48), in the README and the docs site. Nothing a project copies.
+- **Breaks:**
+  - A project's own `HostDocument` may give a `viewport` (`innerHeight`, `addEventListener`, `removeEventListener`); without one the renderer uses the browser's `window`, and throws when something watches `viewport` and there is no window, as in deno.
+  - `tests/dom.ts`: `doc.viewport` has `innerHeight`, `scrollY`, `scroll(y)` and `resize(h)`, and an element's `getBoundingClientRect` subtracts the window's `scrollY` from its `rect`, which is now its place in the page. Nothing changes while the window isn't scrolled.
+- **In your code:** a long list in a page that scrolls keeps `top` and `height` from `watch.viewport` in the state, in place of `scroll` and `watch.resized`.
+
 ### v0.22.0
 
 - **Changed:**
