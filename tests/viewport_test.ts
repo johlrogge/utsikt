@@ -132,7 +132,8 @@ Deno.test("viewport tells a new top in the frame after a draw moves the element"
   const { doc, root, actions, render } = setup();
   doc.viewport.innerHeight = 600;
   const draw = (above: number) => {
-    render([h("header", {}), watched("a")]);
+    // A draw that moves the list writes something above it, here the header.
+    render([h("header", {}, `${above}`), watched("a")]);
     root.all("ul")[0]!.rect.y = above;
   };
   draw(100);
@@ -367,4 +368,49 @@ Deno.test("an element that watches with no window and no viewport throws", () =>
     () => render([watched("a")]),
     /watch\.viewport: no window, and the document gives no viewport/,
   );
+});
+
+Deno.test("a shift each frame, with an update that keeps the state, gives one action", () => {
+  let updates = 0;
+  const { doc, root, draws } = started<number, Action>({
+    init: { state: 0, effects: [] },
+    update: (s) => (updates++, { state: s, effects: [] }),
+    view: () => [watched("a")],
+  });
+  doc.tick();
+  assert.equal(draws(), 1);
+  doc.tick();
+  assert.equal(updates, 1);
+  // A CSS transition above the list moves it a little every frame, with no scroll.
+  for (let y = 1; y <= 5; y++) {
+    root.all("ul")[0]!.rect.y = y / 10;
+    doc.tick();
+  }
+  assert.equal(updates, 1);
+  assert.equal(draws(), 1);
+  assert.deepEqual(doc.frames, [], "no draw, and no measure after it");
+});
+
+Deno.test("a draw measures the viewport only when it changed something", () => {
+  const { doc, root, actions, render } = setup();
+  const page = (text: string) => [h("p", {}, text), watched("a")];
+  render(page("a"));
+  doc.tick();
+  assert.equal(actions.length, 1);
+  render(page("a"));
+  assert.deepEqual(
+    doc.frames,
+    [],
+    "a draw that writes nothing asks for nothing",
+  );
+  render(page("b"));
+  root.all("ul")[0]!.rect.y = 20;
+  assert.equal(doc.frames.length, 1);
+  doc.tick();
+  assert.deepEqual(actions.at(-1), {
+    type: "seen",
+    id: "a",
+    top: -20,
+    height: 0,
+  });
 });

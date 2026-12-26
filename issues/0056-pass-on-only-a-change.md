@@ -1,5 +1,5 @@
 ---
-status: doing
+status: done
 ---
 
 # Pass on only a change: the user's edits written back, and no measure after an empty draw
@@ -18,3 +18,7 @@ Root cause of #53 (no draw when update keeps the state), found with the operator
 
 - A field whose update refuses a keystroke (returns the same state) shows the state again in the next frame, also inside a skipped `memo` row, tested.
 - A viewport action whose update keeps the state gives no draw, measure or layout after it, and a CSS-like shift each frame gives one action, not one per frame, tested.
+
+## Cost
+
+- src/reconcile.ts: +31 lines (43 added, 12 removed): the record and repair of typed fields, and the `wrote` flag for the measure. `checked` is not covered: utsikt has no checkbox yet.

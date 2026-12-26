@@ -83,7 +83,7 @@ start({ init, update, view: page }, {
 
 The renderer and the app share one frame queue. `queue.next` runs a callback in the next frame, once per frame however many; the renderer measures and autoscrolls in it. `queue.draw`, from a callback of the frame that runs, runs one at that frame's end, after its callbacks; from outside a frame, or from a draw, it runs in the next frame, in its turn in the queue. So an action from a measure, such as a scroll's `watch.viewport`, is drawn before the browser paints, and an action from an event waits for the next frame, one draw for all. What `next` queues in a frame goes to the following one, so neither a draw that asks for a measure nor one whose draw dispatches again loops in a frame. A callback that throws stops none of the others; the frame throws it after them. `schedule: (draw) => requestAnimationFrame(draw)` still works, a frame later, and a renderer without `frames` has its own queue. `frames(request)` runs its frames with `request`, `requestAnimationFrame` by default; in a test, `frames(doc.frame.bind(doc))` puts them on `doc.tick()` of `tests/dom.ts`.
 
-If `update` or `page` throws, the page keeps its last good state and screen, and tries again on the next action. The error goes to the host's `report`, if it has one, or else to `console.error`.
+If `update` or `page` throws, the page keeps its last good state and screen, and tries again on the next action that changes the state. The error goes to the host's `report`, if it has one, or else to `console.error`.
 
 ## Dialogs and menus
 
@@ -194,6 +194,8 @@ h(
   h("button", { type: "submit" }, "Save"),
 );
 ```
+
+A field shows the `value` of the state. In the frame after the user types, the draw writes the new state, and a field that no draw wrote, since the update kept the state or `memo` skipped its row, gets its last drawn value back, so an update that returns the state it was given refuses the keystroke.
 
 An attribute that is on or off takes two words, never `true` and `false`: its own name for on, and a word for off. `disabled` is `"disabled"` or `"enabled"`, `readonly` is `"readonly"` or `"editable"`, `required` is `"required"` or `"optional"`, `multiple` is `"multiple"` or `"single"`, and `open` on `details` is `"open"` or `"closed"`.
 
@@ -749,7 +751,7 @@ const like = (s: State, id: number): State => ({
 
 The template is hoisted, a function defined once, like `row` above: an inline closure, `memo("li", t.id, (t) => row(t, s.playing), t)`, is a new function on every draw and never skips, which is safe but no faster. What the row shows comes from its `data` alone: a value that the template reads from elsewhere isn't seen until the data or the template changes. Reordered rows move without being drawn again. A skipped row keeps its events, `watch`, overlays and focus as they were, since nothing in it changed.
 
-The known cost: a skipped row isn't written again, so a value that other code put on its nodes, or that the user typed in a field in it, stays until its data changes. `bench/draw_bench.ts` times a redraw with one row changed, plain rows against `memo` rows, on the fake DOM: `just bench`.
+The known cost: a skipped row isn't written again, so a value that other code put on its nodes stays until its data changes. `bench/draw_bench.ts` times a redraw with one row changed, plain rows against `memo` rows, on the fake DOM: `just bench`.
 
 ## Long lists
 
@@ -844,7 +846,7 @@ Rows of measured heights, fetching rows by range, find in page over rows not dra
 
 ## A long list in a page that scrolls
 
-When the page scrolls, not the list, `watch.viewport` gives `windowed` its `top` and `height`. It tells `{ top, height }`: how far the viewport's top is below the element's top, `-rect.top` of its bounding rect, and the window's `innerHeight`. Above the list, `top` is negative, and `windowed` keeps it between 0 and the end. Each watching element is measured in the frame after a draw, and in the frame after the window scrolls or resizes, once however many draws and events came, one rect read per element. It is told only when its `top` or `height` changed since it was last told, so the draw after its action tells nothing, and a scroll that leaves it where it was neither. An element that starts watching, as a new node or with `viewport` put back, is told anew. It may give `null`. The renderer hears the window's `scroll`, passive, and `resize` only while an element watches:
+When the page scrolls, not the list, `watch.viewport` gives `windowed` its `top` and `height`. It tells `{ top, height }`: how far the viewport's top is below the element's top, `-rect.top` of its bounding rect, and the window's `innerHeight`. Above the list, `top` is negative, and `windowed` keeps it between 0 and the end. Each watching element is measured in the frame after a draw that wrote, created, moved or removed a node, and in the frame after the window scrolls or resizes, once however many draws and events came, one rect read per element. It is told only when its `top` or `height` changed since it was last told, so the draw after its action tells nothing, and a scroll that leaves it where it was neither. An element that starts watching, as a new node or with `viewport` put back, is told anew. It may give `null`. The renderer hears the window's `scroll`, passive, and `resize` only while an element watches:
 
 ```ts
 const list = (s: State) =>

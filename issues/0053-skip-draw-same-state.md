@@ -14,3 +14,7 @@ From MDMA (question 1293, finding 1, quoted): "`start` draws after every action 
 ## Done when
 
 - An action whose update returns the state it was given gives no draw, tested; an action that gives a new state still draws once per frame.
+
+## Cost
+
+- src/app.ts: +1 line (6 added, 5 removed).

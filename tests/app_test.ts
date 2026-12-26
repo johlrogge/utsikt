@@ -143,3 +143,29 @@ Deno.test("a kept state after a new one in a frame keeps the draw of the new one
   assert.deepEqual(drawn, ["sum 0", "sum 2"]);
   assert.deepEqual(effects, ["a"]);
 });
+
+Deno.test("an effect that dispatches at once, at init and after a kept state, draws", () => {
+  const scheduled: (() => void)[] = [];
+  const drawn: string[] = [];
+  // "keep" keeps the state and adds 1 from its effect; "add" adds 1.
+  const dispatch = start<{ sum: number }, Kept, string, string>({
+    ...keeping,
+    init: { state: { sum: 0 }, effects: ["keep"] },
+  }, {
+    mount: () => (screen) => drawn.push(screen),
+    run: (effect, dispatch) =>
+      dispatch(
+        effect === "keep"
+          ? { type: "keep", effect: "add" }
+          : { type: "add", n: 1 },
+      ),
+    schedule: (draw) => scheduled.push(draw),
+  });
+  assert.equal(scheduled.length, 1);
+  scheduled.shift()!();
+  assert.deepEqual(drawn, ["sum 1"]);
+  dispatch({ type: "keep", effect: "add" });
+  assert.equal(scheduled.length, 1);
+  scheduled.shift()!();
+  assert.deepEqual(drawn, ["sum 1", "sum 2"]);
+});

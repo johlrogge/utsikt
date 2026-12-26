@@ -207,6 +207,9 @@ export function renderer<A extends Tagged>(
   let draws = 0;
   // The events that a node's own listener turned into an action.
   const handled = new WeakSet<Event>();
+  // Whether this draw wrote, created, moved or removed a node: only then may the page's
+  // layout have changed, and the watchers of the viewport are measured.
+  let wrote = false;
   // A click outside the top menu closes it, judged when the click begins, so that a
   // page that stops the click can't keep the menu open. The close comes after the
   // action of the element of the page that hears the click, as a toggle needs, and at
@@ -359,6 +362,7 @@ export function renderer<A extends Tagged>(
     if (on) viewing.set(mounted, null);
     else viewing.delete(mounted);
     hear(viewing.size > 0);
+    if (on) tell();
   }
   function tell(): void {
     if (due || viewing.size === 0) return;
@@ -380,8 +384,23 @@ export function renderer<A extends Tagged>(
       if (action) dispatch(action);
     }
   }
+  // The fields that the user typed in. In the frame after, once a draw of that frame
+  // has run, each gets the value of the view it was last drawn from: a draw that the
+  // app skips, or a row that `memo` skips, still shows the state.
+  const typed = new Set<MountedElement<A>>();
+  function edited(mounted: MountedElement<A>): void {
+    if (typed.size === 0) frame(restore);
+    typed.add(mounted);
+  }
+  function restore(): void {
+    for (const { node, attrs } of typed) {
+      if (Object.hasOwn(attrs, "value")) writeAttr(node, "value", attrs.value);
+    }
+    typed.clear();
+  }
   return (views) => {
     const draw = ++draws;
+    wrote = false;
     trail = [];
     lost = null;
     opened = [];
@@ -395,7 +414,7 @@ export function renderer<A extends Tagged>(
     stack = kept;
     listen(stack.length > 0);
     scrolls();
-    tell();
+    if (wrote) tell();
     moveFocus(draw, dropped);
     // After the focus, so that a missing id leaves the modal with it.
     inert(trapping() !== undefined);
@@ -531,8 +550,9 @@ export function renderer<A extends Tagged>(
   function patch(mounted: Mounted<A>, view: View<A>, created: boolean): void {
     if (typeof view === "string") {
       const { node } = mounted as MountedText;
-      if (node.data !== view) node.data = view;
-      return;
+      if (node.data === view) return;
+      node.data = view;
+      return void (wrote = true);
     }
     const element = mounted as MountedElement<A>;
     const { memo } = view;
@@ -589,7 +609,7 @@ export function renderer<A extends Tagged>(
     // still knows of all the attributes the node may have.
     mounted.attrs = { ...mounted.attrs, ...attrs };
     for (const name of Object.keys(mounted.attrs)) {
-      writeAttr(mounted.node, name, attrs[name]);
+      if (writeAttr(mounted.node, name, attrs[name])) wrote = true;
     }
     mounted.attrs = attrs;
   }
@@ -607,6 +627,7 @@ export function renderer<A extends Tagged>(
       const wanted = style[name]?.trim() ?? "";
       if (node.getPropertyValue(name) === wanted) continue;
       node.setProperty(name, wanted);
+      wrote = true;
       if (node.getPropertyValue(name) !== wanted) {
         throw new Error(`style: the browser refused ${name}: ${wanted}`);
       }
@@ -615,13 +636,15 @@ export function renderer<A extends Tagged>(
   }
 
   // One listener per node and event type. It looks the handler up when the event comes,
-  // so it always uses the latest view.
+  // so it always uses the latest view. A field with a value hears `input` even without
+  // a handler, to show the state again after the user typed.
   function patchEvents(
     mounted: MountedElement<A>,
     on: Element<A>["on"],
   ): void {
     mounted.on = on;
-    for (const type of Object.keys(on)) {
+    const field = Object.hasOwn(mounted.attrs, "value") ? ["input"] : [];
+    for (const type of [...Object.keys(on), ...field]) {
       if (mounted.listening.has(type)) continue;
       mounted.listening.add(type);
       mounted.node.addEventListener(type, (event) => {
@@ -638,6 +661,8 @@ export function renderer<A extends Tagged>(
             handled.add(event);
             dispatch(action);
           }
+          // After the action, so that the frame's draw, if it asks for one, comes first.
+          if (type === "input") edited(mounted);
           closeOutside(event);
         }
       });
@@ -672,6 +697,7 @@ export function renderer<A extends Tagged>(
         lost = [...trail, { parent, before: at - 1, after: at }];
       }
       parent.node.removeChild(child.node);
+      wrote = true;
       if ("children" in child) elements(child).forEach(forget);
     }
     place(parent.node, children.map((child) => child.node));
@@ -691,7 +717,10 @@ export function renderer<A extends Tagged>(
     for (const node of nodes.toReversed()) {
       const inPlace = parent.contains(node) && node.nextSibling === next;
       const focused = active !== null && node.contains(active);
-      if (!inPlace && !focused) parent.insertBefore(node, next);
+      if (!inPlace && !focused) {
+        parent.insertBefore(node, next);
+        wrote = true;
+      }
       next = node;
     }
   }
@@ -774,25 +803,27 @@ function elements<A extends Tagged>(
 }
 
 // Compares with the node, not with the previous view: what the user typed is on the node
-// only, and writing an equal value could move the cursor.
+// only, and writing an equal value could move the cursor. Tells whether it wrote.
 function writeAttr(
   node: HostElement,
   name: string,
   value: string | number | undefined,
-): void {
+): boolean {
   // A value left out is cleared, the one value a file field takes.
   if (name === "value") {
     const field = node as HostElement & { value: string };
     const wanted = String(value ?? "");
-    if (field.value !== wanted) field.value = wanted;
-    return;
+    if (field.value === wanted) return false;
+    field.value = wanted;
+    return true;
   }
   const wanted = value === undefined || isOff(name, value)
     ? null
     : String(value);
-  if (node.getAttribute(name) === wanted) return;
+  if (node.getAttribute(name) === wanted) return false;
   if (wanted === null) node.removeAttribute(name);
   else node.setAttribute(name, wanted);
+  return true;
 }
 
 function isOff(name: string, value: string | number): boolean {
