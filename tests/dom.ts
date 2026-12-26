@@ -11,6 +11,7 @@ import type {
   HostObserver,
   HostObservers,
   HostText,
+  HostViewport,
 } from "../src/reconcile.ts";
 import type { Size } from "../src/view.ts";
 
@@ -199,13 +200,17 @@ export class FakeElement extends FakeNode implements HostElement {
     this.selection = [0, this.value.length];
   }
 
-  /** Where the element is on the screen, for `getBoundingClientRect`; a test sets it. */
+  /**
+   * Where the element is on the page, which a test sets. As in a browser, its client
+   * rect is that less the window's scroll.
+   */
   rect = { x: 0, y: 0, width: 0, height: 0 };
 
   getBoundingClientRect() {
-    const { x, y, width, height } = this.rect;
+    const { x, width, height } = this.rect;
+    const y = this.rect.y - this.doc.viewport.scrollY;
     const box = { left: x, top: y, right: x + width, bottom: y + height };
-    return { ...this.rect, ...box };
+    return { x, y, width, height, ...box };
   }
 
   /** How high its content is, and its box; a test sets them. */
@@ -427,6 +432,45 @@ export class FakeObserver<E> implements HostObserver {
   }
 }
 
+/** The window: its height, how far the page is scrolled, and its listeners. */
+export class FakeViewport implements HostViewport {
+  innerHeight = 0;
+  scrollY = 0;
+  readonly listeners: (Listeners[number] & { passive: boolean })[] = [];
+
+  addEventListener(
+    type: string,
+    listener: (event: Event) => void,
+    options?: { passive?: true },
+  ): void {
+    this.listeners.push({ type, listener, passive: options?.passive ?? false });
+  }
+
+  removeEventListener(type: string, listener: (event: Event) => void): void {
+    const at = this.listeners.findIndex((l) =>
+      l.type === type && l.listener === listener
+    );
+    if (at >= 0) this.listeners.splice(at, 1);
+  }
+
+  /** What a user does: scroll the page so that its top is `y` px above the window's. */
+  scroll(y: number): void {
+    this.scrollY = y;
+    this.#fire("scroll");
+  }
+
+  /** What a user does: make the window `height` px high. */
+  resize(height: number): void {
+    this.innerHeight = height;
+    this.#fire("resize");
+  }
+
+  #fire(type: string): void {
+    const event = { type, currentTarget: this } as unknown as Event;
+    for (const l of [...this.listeners]) if (l.type === type) l.listener(event);
+  }
+}
+
 /** The keys held with a press. */
 export interface Held {
   readonly shiftKey?: boolean;
@@ -463,6 +507,8 @@ export class FakeDocument implements HostDocument {
         isIntersecting: el.inView,
       })),
   };
+
+  readonly viewport = new FakeViewport();
 
   /** The callbacks that `frame` queued, for the next `tick`. */
   readonly frames: (() => void)[] = [];

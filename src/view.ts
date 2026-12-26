@@ -293,6 +293,16 @@ export interface Watch<A extends Tagged> {
    * new node, as for a new key, or `shown` dropped and put back, is observed anew.
    */
   readonly shown?: A;
+  /** When first watched, and once a frame after the window scrolls or resizes. */
+  readonly viewport?: (seen: Viewport) => A | null;
+}
+
+/** Where the window's viewport is, for an element in a page that scrolls, in px. */
+export interface Viewport {
+  /** How far the viewport's top is below the element's top: `-rect.top`. */
+  readonly top: number;
+  /** The viewport's height. */
+  readonly height: number;
 }
 
 /**
