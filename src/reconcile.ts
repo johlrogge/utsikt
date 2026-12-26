@@ -328,11 +328,11 @@ export function renderer<A extends Tagged>(
     doc.viewport ?? window ?? noViewport(field);
   type Scrolls = NonNullable<Autoscroll<A>["scrolls"]>;
   const scrollers: Record<Scrolls, (node: HostElement) => Scroller> = {
-    self: (node) => ({
-      ...node.getBoundingClientRect(),
-      at: () => node.scrollTop,
-      to: (y) => void (node.scrollTop = y),
-    }),
+    self: (node) => {
+      const { top, bottom } = node.getBoundingClientRect();
+      const to = (y: number) => void (node.scrollTop = y);
+      return { top, bottom, at: () => node.scrollTop, to };
+    },
     page: () => {
       const page = viewport('autoscroll "page"');
       const to = (y: number) => page.scrollTo(0, y);
