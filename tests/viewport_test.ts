@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { type App, start } from "../src/app.ts";
+import { frames } from "../src/frame.ts";
 import { renderer } from "../src/reconcile.ts";
-import { type View, type Viewport, viewsOf } from "../src/view.ts";
+import { type Tagged, type View, type Viewport, viewsOf } from "../src/view.ts";
 import { windowed } from "../src/windowed.ts";
 import { FakeDocument } from "./dom.ts";
 
@@ -130,7 +132,8 @@ Deno.test("viewport tells a new top in the frame after a draw moves the element"
   const { doc, root, actions, render } = setup();
   doc.viewport.innerHeight = 600;
   const draw = (above: number) => {
-    render([h("header", {}), watched("a")]);
+    // A draw that moves the list writes something above it, here the header.
+    render([h("header", {}, `${above}`), watched("a")]);
     root.all("ul")[0]!.rect.y = above;
   };
   draw(100);
@@ -265,6 +268,97 @@ Deno.test("a windowed list in a page that scrolls draws the rows in the window",
   assert.deepEqual(drawn(), [100, 101, 102, 103]);
 });
 
+// The real wiring: the app's schedule and the renderer share one frame queue.
+function started<S, A extends Tagged>(app: App<S, A, never, View<A>[]>) {
+  const doc = new FakeDocument();
+  const root = doc.createElement("main");
+  doc.viewport.innerHeight = 500;
+  const queue = frames(doc.frame.bind(doc));
+  let draws = 0;
+  const dispatch = start(app, {
+    mount: (dispatch) => {
+      const draw = renderer(root, doc, dispatch, { frames: queue });
+      return (views) => {
+        draws++;
+        draw(views);
+      };
+    },
+    run: () => {},
+    schedule: queue.draw,
+  });
+  return { doc, root, dispatch, draws: () => draws };
+}
+
+Deno.test("a scroll's viewport action is drawn in the frame that measured it", () => {
+  const { doc, root, draws } = started<State, Seen>({
+    init: { state: { top: 0, height: 0 }, effects: [] },
+    update: (_s, { top, height }) => ({ state: { top, height }, effects: [] }),
+    view: page,
+  });
+  const drawn = () =>
+    root.all("li").filter((li) => !li.attributes.has("class")).map((li) =>
+      Number(li.text)
+    );
+  doc.tick();
+  assert.equal(draws(), 1);
+  root.all("ul")[0]!.rect.y = 300;
+  doc.tick();
+  assert.equal(draws(), 2);
+  assert.deepEqual(drawn(), [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  doc.viewport.scroll(300 + 50 * 100);
+  doc.tick();
+  assert.equal(draws(), 3);
+  assert.deepEqual(drawn(), [100, 101, 102, 103, 104, 105, 106, 107, 108, 109]);
+  // The draw asks for a measure in the next frame, which finds no change.
+  assert.equal(doc.frames.length, 1);
+  doc.tick();
+  assert.equal(draws(), 3);
+  assert.deepEqual(doc.frames, []);
+});
+
+Deno.test("many viewport actions in a frame give one draw; an event's waits", () => {
+  const { doc, dispatch, draws } = started<number, Action>({
+    init: { state: 0, effects: [] },
+    update: (seen) => ({ state: seen + 1, effects: [] }),
+    view: (seen) => [watched("a"), watched("b"), h("p", {}, String(seen))],
+  });
+  doc.tick();
+  doc.tick();
+  assert.equal(draws(), 2, "one draw for both watchers' actions");
+  dispatch({ type: "seen", id: "c", top: 0, height: 0 });
+  assert.equal(draws(), 2, "an action from outside a frame waits for the next");
+  doc.tick();
+  assert.equal(draws(), 3);
+});
+
+Deno.test("autoscroll in the real wiring takes one step per frame, drawn in it", () => {
+  type Scrolled = { type: "scrolled"; by: number };
+  const s = viewsOf<Scrolled>();
+  const { doc, root, draws } = started<number, Scrolled>({
+    init: { state: 0, effects: [] },
+    update: (total, { by }) => ({ state: total + by, effects: [] }),
+    view: (total) => [
+      s("ul", {
+        autoscroll: { edge: 40, scrolled: (by) => ({ type: "scrolled", by }) },
+      }),
+      s("p", {}, String(total)),
+    ],
+  });
+  doc.tick();
+  const ul = root.all("ul")[0]!;
+  ul.rect = { x: 0, y: 100, width: 300, height: 200 };
+  ul.scrollHeight = 1000;
+  ul.clientHeight = 200;
+  doc.dispatch(null, "pointermove", { clientY: 290 });
+  for (const step of [1, 2, 3]) {
+    doc.tick();
+    assert.equal(ul.scrollTop, 15 * step);
+    assert.equal(root.all("p")[0]!.text, String(15 * step));
+    assert.equal(draws(), 1 + step);
+    assert.equal(doc.frames.length, 1);
+  }
+});
+
 // Deno has no window, so a document without a viewport has none to watch.
 Deno.test("an element that watches with no window and no viewport throws", () => {
   const { doc, render } = setup();
@@ -274,4 +368,63 @@ Deno.test("an element that watches with no window and no viewport throws", () =>
     () => render([watched("a")]),
     /watch\.viewport: no window, and the document gives no viewport/,
   );
+});
+
+Deno.test("a shift each frame, with an update that keeps the state, gives one action", () => {
+  let updates = 0;
+  const { doc, root, draws } = started<number, Action>({
+    init: { state: 0, effects: [] },
+    update: (s) => (updates++, { state: s, effects: [] }),
+    view: () => [watched("a")],
+  });
+  doc.tick();
+  assert.equal(draws(), 1);
+  doc.tick();
+  assert.equal(updates, 1);
+  // A CSS transition above the list moves it a little every frame, with no scroll.
+  for (let y = 1; y <= 5; y++) {
+    root.all("ul")[0]!.rect.y = y / 10;
+    doc.tick();
+  }
+  assert.equal(updates, 1);
+  assert.equal(draws(), 2, "the same screen, once");
+  assert.deepEqual(doc.frames, [], "which writes nothing and measures nothing");
+});
+
+Deno.test("a draw measures the viewport only when it changed something", () => {
+  const { doc, root, actions, render } = setup();
+  const page = (text: string) => [h("p", {}, text), watched("a")];
+  render(page("a"));
+  doc.tick();
+  assert.equal(actions.length, 1);
+  render(page("a"));
+  assert.deepEqual(
+    doc.frames,
+    [],
+    "a draw that writes nothing asks for nothing",
+  );
+  render(page("b"));
+  root.all("ul")[0]!.rect.y = 20;
+  assert.equal(doc.frames.length, 1);
+  doc.tick();
+  assert.deepEqual(actions.at(-1), {
+    type: "seen",
+    id: "a",
+    top: -20,
+    height: 0,
+  });
+});
+
+Deno.test("a draw that only scrolls a focused field into view measures", () => {
+  const { doc, render } = setup();
+  const page = (when: number) => [
+    h("input", { name: "n", value: "", focus: { when } }),
+    watched("a"),
+  ];
+  render(page(1));
+  doc.tick();
+  render(page(1));
+  assert.deepEqual(doc.frames, []);
+  render(page(2));
+  assert.equal(doc.frames.length, 1);
 });
