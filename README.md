@@ -320,15 +320,17 @@ Only a touch swipes. A mouse gives nothing, so it neither captures nor draws, ex
 
 ## Keys and clicks an element owns
 
-A row's keys are owned as its pointer is. With `keys: "own"` on a `div`, `li`, `input` or `textarea`, a `keydown` whose handler gives an action stops the key's default, before the action: a track row with `tabindex: "0"` plays on Space and Enter, and the page does not scroll. One that gives `null` keeps it: Alt+Up on the first row moves nothing, and the browser does what it does. Without `keys`, every key keeps its default.
+An element owns its keys and clicks as it owns its pointer. `owns` lists the events it owns, of the ones its tag gives: `"keydown"` on a `div`, `li`, `input` or `textarea`, and `"click"` on a `div`, `li`, `button` or `canvas`. An owned event whose handler gives an action stops its default, before the action; one that gives `null` keeps it. Without `owns`, or with `owns: []`, every event keeps its default.
 
-A click is owned the same way. With `clicks: "own"` on a `div`, `li`, `button` or `canvas`, a `click` whose handler gives an action stops the click's default, before the action; one that gives `null` keeps it. So a card that is a link, with a play button inside it, plays without following the link. Only the default is stopped: the click still bubbles, and an enclosing element's click action still comes after the button's.
+With `owns: ["keydown"]`, a track row with `tabindex: "0"` plays on Space and Enter, and the page does not scroll. Alt+Up on the first row gives `null` and moves nothing, and the browser does what it does.
+
+With `owns: ["click"]`, a card that is a link, with a play button inside it, plays without following the link. Only the default is stopped: the click still bubbles, and an enclosing element's click action still comes after the button's.
 
 ```ts
 h("a", { href: `/albums/${album.id}`, class: "card" }, [
   h("button", {
     type: "button",
-    clicks: "own",
+    owns: ["click"],
     on: { click: { type: "played", album: album.id } },
   }, "Play"),
   album.title,
@@ -365,7 +367,7 @@ const list = (s: State) =>
     h("li", {
       key: row.key,
       tabindex: row.key === s.current ? "0" : "-1",
-      keys: "own",
+      owns: ["keydown"],
       on: {
         keydown: (e) => {
           const step = by(e);
@@ -700,7 +702,7 @@ function resizer(s: S): View<Action> {
     "aria-valuemax": max,
     tabindex: "0",
     capture: "pointer",
-    keys: "own",
+    owns: ["keydown"],
     on: {
       pointerdown: ({ button, pointerId, clientX: x }) =>
         s.resize || button !== 0 ? null : { type: "resizeBegan", pointerId, x },
@@ -761,7 +763,7 @@ function update(s: S, a: Action): S {
 
 - `aria-valuenow` follows the width because both come from the same state: a move or a key changes `width`, and the next draw writes it to `--col-title` and to `aria-valuenow` together. A screen reader tells the new value as the keys change it.
 - The update clamps every width, in `sized`, from the pointer and from the keys alike, so the column never goes past `min` or `max`, and `aria-valuenow` stays between the two.
-- The keys give data, not widths: Left and Right a step, `stepped`, that the update adds to the width in the state, and Home and End `min` and `max`. So a held key, whose presses may come before the next draw, loses no step. Every other key gives `null`, so Tab and the rest keep their default. With `keys: "own"`, the keys that act stop their default, such as Home scrolling the page. A separator with `"aria-orientation": "horizontal"`, between rows, takes Up and Down instead.
+- The keys give data, not widths: Left and Right a step, `stepped`, that the update adds to the width in the state, and Home and End `min` and `max`. So a held key, whose presses may come before the next draw, loses no step. Every other key gives `null`, so Tab and the rest keep their default. With `owns: ["keydown"]`, the keys that act stop their default, such as Home scrolling the page. A separator with `"aria-orientation": "horizontal"`, between rows, takes Up and Down instead.
 - Only a press of the main button resizes, and a second pointer is ignored. `pointerup`, `pointercancel` and a lost capture end the resize where it is.
 - A move by any pointer but the resize's gives `null`, so a hovering mouse draws nothing, and a second finger that slides over the resizer isn't captured.
 - `touch-action: none` keeps a touch on the resizer from scrolling the page. The resizer is out of the grid, a 24px wide target for a finger centred on the column's edge, with a 2px line drawn in its middle, so the head's columns line up with the rows'.
@@ -820,7 +822,7 @@ const list = (s: State) =>
         tabindex: i === s.current ? "0" : "-1",
         "aria-posinset": i + 1,
         "aria-setsize": s.tracks.length,
-        keys: "own",
+        owns: ["keydown"],
         on: {
           focusin: { type: "focused", index: i },
           keydown: (e) => {

@@ -76,7 +76,7 @@ function resizer(s: S): View<Action> {
     "aria-valuemax": max,
     tabindex: "0",
     capture: "pointer",
-    keys: "own",
+    owns: ["keydown"],
     on: {
       pointerdown: ({ button, pointerId, clientX: x }) =>
         s.resize || button !== 0 ? null : { type: "resizeBegan", pointerId, x },

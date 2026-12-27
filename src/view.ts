@@ -36,8 +36,7 @@ export interface Element<A extends Tagged, T extends Tag = Tag> {
   readonly overlay: Overlay<A> | undefined;
   readonly focus: Focus | undefined;
   readonly capture: Capture | undefined;
-  readonly keys: Keys | undefined;
-  readonly clicks: Clicks | undefined;
+  readonly owns: readonly Owned[] | undefined;
   readonly watch: Watch<A> | undefined;
   readonly autoscroll: Autoscroll<A> | undefined;
   readonly paint: Paint | undefined;
@@ -379,22 +378,11 @@ type Giving<E extends string> = {
 type Capturing = Giving<"pointerdown">;
 
 /**
- * A `keydown` that gives an action stops the key's default, such as Space scrolling the
- * page. One that gives `null` leaves it.
+ * The events an element can own. An owned one whose handler gives an action stops its
+ * default, such as Space scrolling the page or a link following; one that gives `null`
+ * leaves it. The event still bubbles.
  */
-export type Keys = "own";
-
-/** The tags that give `keydown`. */
-type Keyed = Giving<"keydown">;
-
-/**
- * A `click` that gives an action stops the click's default, such as a link following.
- * One that gives `null` leaves it. The click still bubbles.
- */
-export type Clicks = "own";
-
-/** The tags that give `click`. */
-type Clicked = Giving<"click">;
+export type Owned = "keydown" | "click";
 
 /** The tags that can be an overlay, a row such as the one being dragged among them. */
 type Overlaid = "div" | "section" | "li";
@@ -423,8 +411,11 @@ export type Attrs<T extends Tag, A extends Tagged> =
       | (T extends Focusable ? Focus : T extends Rows ? FocusWhen : never)
       | undefined;
     capture?: (T extends Capturing ? Capture : never) | undefined;
-    keys?: (T extends Keyed ? Keys : never) | undefined;
-    clicks?: (T extends Clicked ? Clicks : never) | undefined;
+    /** Of the events the tag gives, the ones it owns. */
+    owns?:
+      | ([Owned & Tags[T]["events"]] extends [never] ? never
+        : readonly (Owned & Tags[T]["events"])[])
+      | undefined;
     watch?: Watch<A> | undefined;
     autoscroll?: Autoscroll<A> | undefined;
     paint?: (T extends "canvas" ? Paint : never) | undefined;
@@ -448,8 +439,7 @@ export function viewsOf<A extends Tagged>(): H<A> {
       overlay,
       focus,
       capture,
-      keys,
-      clicks,
+      owns,
       watch,
       autoscroll,
       paint,
@@ -465,8 +455,7 @@ export function viewsOf<A extends Tagged>(): H<A> {
     overlay: overlay as Overlay<A> | undefined,
     focus: focus as Focus | undefined,
     capture: capture as Capture | undefined,
-    keys: keys as Keys | undefined,
-    clicks: clicks as Clicks | undefined,
+    owns: owns as readonly Owned[] | undefined,
     watch,
     autoscroll,
     paint,
