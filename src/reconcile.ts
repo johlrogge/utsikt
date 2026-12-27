@@ -8,6 +8,7 @@ import {
   type Element,
   type Focus,
   type FocusWhen,
+  type Paint,
   type Size,
   type Style,
   type SvgTags,
@@ -55,6 +56,13 @@ export interface HostElement extends HostNode {
   scrollTop: number;
 }
 
+/** A canvas, whose backing size the renderer sets, for `paint`. */
+export interface HostCanvas extends HostElement {
+  width: number;
+  height: number;
+  getContext(kind: "2d"): CanvasRenderingContext2D | null;
+}
+
 /** What the renderer listens to: the document, and the window. */
 export interface HostTarget {
   addEventListener(
@@ -75,6 +83,8 @@ type Listening = { readonly capture?: true; readonly passive?: true };
 export interface HostViewport extends HostTarget {
   readonly innerHeight: number;
   readonly scrollY: number;
+  /** For `paint`: device pixels per CSS pixel, read at each new size. */
+  readonly devicePixelRatio: number;
   scrollTo(x: number, y: number): void;
 }
 
@@ -156,6 +166,11 @@ interface MountedElement<A extends Tagged> {
   children: readonly Mounted<A>[];
   /** The memo it was last drawn from, if it was drawn whole. */
   memo: Element<A>["memo"];
+  /** A canvas's paint, its size once observed, the paint last done, and its result. */
+  paint: Paint | undefined;
+  size: Size | undefined;
+  painted: Paint | undefined;
+  memory: unknown;
 }
 
 /** An entry that an observer of the kind gives. */
@@ -246,13 +261,15 @@ export function renderer<A extends Tagged>(
     ["keydown", onKeydown],
     ["click", onClickBegins, { capture: true }],
   ]);
-  // The elements whose view has `resized` or `shown`, each observed until it is
-  // removed or the field goes away, so a page drawn empty leaves nothing observed.
+  // The elements whose view has `resized` or `shown`, or a `paint`, each observed until
+  // it is removed or the field goes away, so a page drawn empty leaves nothing observed.
   const observers = doc.observers ?? browserObservers;
   const resizing = watching(
     "resize",
-    (m, { contentRect: { width, height } }) =>
-      m.watch?.resized?.({ width, height }) ?? null,
+    (m, { contentRect: { width, height } }) => {
+      if (m.paint) sized(m, { width, height });
+      return m.watch?.resized?.({ width, height }) ?? null;
+    },
   );
   const showing = watching(
     "intersect",
@@ -282,12 +299,16 @@ export function renderer<A extends Tagged>(
   }
   function watch(mounted: MountedElement<A>, view: Element<A>["watch"]): void {
     mounted.watch = view;
-    resizing(mounted, view?.resized !== undefined);
+    resizing(
+      mounted,
+      view?.resized !== undefined || mounted.paint !== undefined,
+    );
     showing(mounted, view?.shown !== undefined);
     viewed(mounted, view?.viewport !== undefined);
   }
   // A removed element is observed and scrolled no more.
   function forget(mounted: MountedElement<A>): void {
+    mounted.paint = undefined;
     watch(mounted, {});
     autoscroll(mounted, undefined);
   }
@@ -397,6 +418,38 @@ export function renderer<A extends Tagged>(
       const action = mounted.watch?.viewport?.(place);
       if (action) dispatch(action);
     }
+  }
+  // A canvas gets its backing size in device pixels at each new size, which clears it.
+  function sized(mounted: MountedElement<A>, size: Size): void {
+    const canvas = mounted.node as HostCanvas;
+    const ratio = viewport("paint").devicePixelRatio;
+    canvas.width = Math.round(size.width * ratio);
+    canvas.height = Math.round(size.height * ratio);
+    mounted.size = size;
+    paintOn(mounted, ratio);
+  }
+  // The paint done is unset until `draw` returns, so that one that throws is tried again.
+  function paintOn(mounted: MountedElement<A>, ratio: number): void {
+    const { paint, size } = mounted;
+    if (!paint || !size) return;
+    mounted.painted = undefined;
+    const g = (mounted.node as HostCanvas).getContext("2d") ?? noContext();
+    g.setTransform(ratio, 0, 0, ratio, 0, 0);
+    g.clearRect(0, 0, size.width, size.height);
+    mounted.memory = paint.draw(
+      g,
+      paint.data as never,
+      size,
+      mounted.memory as never,
+    );
+    mounted.painted = paint;
+  }
+  // A paint changes no layout, so it is no write for the watchers of the viewport.
+  function repaint(mounted: MountedElement<A>, paint: Paint | undefined): void {
+    mounted.paint = paint;
+    const last = mounted.painted;
+    if (paint?.draw === last?.draw && paint?.data === last?.data) return;
+    if (mounted.size) paintOn(mounted, viewport("paint").devicePixelRatio);
   }
   // The elements whose event gave an action, such as a field the user typed in. The
   // next draw gives each the attributes it was last drawn with, so that a row that
@@ -559,6 +612,10 @@ export function renderer<A extends Tagged>(
       style: {},
       children: [],
       memo: undefined,
+      paint: undefined,
+      size: undefined,
+      painted: undefined,
+      memory: undefined,
     };
   }
 
@@ -614,6 +671,7 @@ export function renderer<A extends Tagged>(
     patchEvents(element, view.on);
     element.capture = view.capture;
     element.keys = view.keys;
+    repaint(element, view.paint);
     watch(element, view.watch);
     autoscroll(element, view.autoscroll);
   }
@@ -770,6 +828,10 @@ function scrollBy(scroller: Scroller, edge: number, y: number): number {
 
 function noViewport(field: string): never {
   throw new Error(`${field}: no window, and the document gives no viewport`);
+}
+
+function noContext(): never {
+  throw new Error("paint: no 2d context");
 }
 
 function missing(id: string): never {

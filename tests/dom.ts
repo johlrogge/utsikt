@@ -53,6 +53,27 @@ export class FakeElement extends FakeNode implements HostElement {
   readonly scrolls: { block: "nearest" }[] = [];
   #value = "";
 
+  /** A canvas's backing size, which the renderer sets. */
+  width = 0;
+  height = 0;
+  /** Whether `getContext("2d")` gives a context, which a test may turn off. */
+  hasContext = true;
+  /** What was done to the 2d context: each call and each property set, in order. */
+  readonly drawn: [string, ...unknown[]][] = [];
+  #context: CanvasRenderingContext2D | null = null;
+
+  /** A context that records into `drawn`, the same one each time. */
+  getContext(kind: "2d"): CanvasRenderingContext2D | null {
+    if (kind !== "2d" || !this.hasContext) return null;
+    const { drawn } = this;
+    this.#context ??= new Proxy({}, {
+      get: (_, name) => (...args: unknown[]) =>
+        drawn.push([String(name), ...args]),
+      set: (_, name, value) => (drawn.push([String(name), value]), true),
+    }) as CanvasRenderingContext2D;
+    return this.#context;
+  }
+
   constructor(
     readonly doc: FakeDocument,
     readonly tag: string,
@@ -474,6 +495,7 @@ export class FakeRect {
 export class FakeViewport implements HostViewport {
   innerHeight = 0;
   scrollY = 0;
+  devicePixelRatio = 1;
   /** How high the page is, for `scrollTo`; endless unless a test sets it. */
   pageHeight = Infinity;
   readonly listeners: (Listeners[number] & { passive: boolean })[] = [];
