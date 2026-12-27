@@ -429,10 +429,11 @@ Deno.test("a draw that only scrolls a focused field into view measures", () => {
   assert.equal(doc.frames.length, 1);
 });
 
-// Two roots on one queue: a list above, and a windowed list below it that watches.
-function siblings() {
+// Two roots on one queue: rows above in A, and a list below it in B that watches,
+// whose actions go to `onB`. The queue counts the renderers that listen to it.
+function siblings<B extends Tagged>(onB: (action: B) => void) {
   const doc = new FakeDocument();
-  doc.viewport.innerHeight = 600;
+  doc.viewport.innerHeight = 500;
   const queue = frames(doc.frame.bind(doc));
   let listening = 0;
   const counted = {
@@ -446,40 +447,24 @@ function siblings() {
       };
     },
   };
-  const actions: Action[] = [];
-  const dispatch = (action: Action) => void actions.push(action);
   const a = doc.createElement("section");
   const b = doc.createElement("section");
-  const renderA = renderer<Action>(a, doc, dispatch, { frames: counted });
-  const renderB = renderer<Action>(b, doc, dispatch, { frames: counted });
+  const renderA = renderer<Action>(a, doc, () => {}, { frames: counted });
+  const renderB = renderer<B>(b, doc, onB, { frames: counted });
   const above = (rows: number) =>
     Array.from({ length: rows }, (_, i) => h("p", { key: String(i) }, "row"));
-  return {
-    doc,
-    b,
-    actions,
-    renderA,
-    renderB,
-    above,
-    listening: () => listening,
-  };
+  return { doc, b, renderA, renderB, above, listening: () => listening };
 }
 
 Deno.test("a sibling root's draw that moves a windowed list gives it its new top", () => {
-  // Up next above a long list in another root, on one queue; B draws on its action.
-  const doc = new FakeDocument();
-  doc.viewport.innerHeight = 500;
-  const queue = frames(doc.frame.bind(doc));
-  const a = doc.createElement("section");
-  const b = doc.createElement("section");
-  const renderA = renderer<Action>(a, doc, () => {}, { frames: queue });
+  // Up next above a long list in another root; B draws on its action.
   const told: State[] = [];
-  const renderB = renderer<Seen>(b, doc, ({ top, height }) => {
-    told.push({ top, height });
-    renderB(page({ top, height }).slice(1));
-  }, { frames: queue });
-  const above = (rows: number) =>
-    Array.from({ length: rows }, (_, i) => h("p", { key: String(i) }, "row"));
+  const { doc, b, renderA, renderB, above } = siblings<Seen>(
+    ({ top, height }) => {
+      told.push({ top, height });
+      renderB(page({ top, height }).slice(1));
+    },
+  );
   const drawn = () =>
     b.all("li").filter((li) => !li.attributes.has("class")).map((li) =>
       Number(li.text)
@@ -507,7 +492,10 @@ Deno.test("a sibling root's draw that moves a windowed list gives it its new top
 });
 
 Deno.test("a sibling root's draw that writes nothing measures nothing", () => {
-  const { doc, actions, renderA, renderB, above } = siblings();
+  const actions: Action[] = [];
+  const { doc, renderA, renderB, above } = siblings<Action>((action) =>
+    void actions.push(action)
+  );
   renderA(above(3));
   renderB([watched("list")]);
   doc.tick();
@@ -517,7 +505,9 @@ Deno.test("a sibling root's draw that writes nothing measures nothing", () => {
 });
 
 Deno.test("a renderer hears the queue only while it has viewport watchers", () => {
-  const { doc, renderA, renderB, above, listening } = siblings();
+  const { doc, renderA, renderB, above, listening } = siblings<Action>(
+    () => {},
+  );
   renderA(above(3));
   renderB([h("ul", { key: "plain" })]);
   assert.equal(listening(), 0, "no watchers, no listener");

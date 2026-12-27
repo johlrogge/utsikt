@@ -62,9 +62,11 @@ export function frames(
   return {
     next,
     changed: () => listeners.forEach((listener) => listener()),
+    // Each subscription is its own, even of the same function.
     onChanged: (listener) => {
-      listeners.add(listener);
-      return () => void listeners.delete(listener);
+      const own = () => listener();
+      listeners.add(own);
+      return () => void listeners.delete(own);
     },
     draw: (callback) =>
       void (ending ? ending.push(callback) : next(drawing(callback))),

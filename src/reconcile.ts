@@ -364,14 +364,14 @@ export function renderer<A extends Tagged>(
     ["scroll", tell, { passive: true }],
     ["resize", tell, { passive: true }],
   ]);
-  let unheed: (() => void) | undefined;
+  const heed = subscribed(() => queue.onChanged(tell));
   function viewed(mounted: MountedElement<A>, on: boolean): void {
     if (on === viewing.has(mounted)) return;
     if (on) viewing.set(mounted, null);
     else viewing.delete(mounted);
     const watched = viewing.size > 0;
     hear(watched);
-    unheed = watched ? unheed ?? queue.onChanged(tell) : void unheed?.();
+    heed(watched);
     if (on) tell();
   }
   function tell(): void {
@@ -787,13 +787,25 @@ function toggled(
   target: () => HostTarget,
   listeners: readonly Listener[],
 ): (on: boolean) => void {
-  let listening = false;
-  return (on) => {
-    if (on === listening) return;
+  return subscribed(() => {
     const at = target();
-    listening = on;
-    const change = on ? "addEventListener" : "removeEventListener";
-    for (const [type, l, options] of listeners) at[change](type, l, options);
+    const change = (to: "addEventListener" | "removeEventListener") => {
+      for (const [type, l, options] of listeners) at[to](type, l, options);
+    };
+    change("addEventListener");
+    return () => change("removeEventListener");
+  });
+}
+
+/** Subscribes when turned on, and calls what that returned when turned off. */
+function subscribed(subscribe: () => () => void): (on: boolean) => void {
+  let off: (() => void) | null = null;
+  return (on) => {
+    if (on === (off !== null)) return;
+    if (off) {
+      off();
+      off = null;
+    } else off = subscribe();
   };
 }
 

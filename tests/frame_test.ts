@@ -145,3 +145,18 @@ Deno.test("changed tells every listener at once, until it unsubscribes", () => {
   assert.deepEqual(ran, ["a", "b", "b"]);
   assert.deepEqual(doc.frames, [], "changed asks for no frame itself");
 });
+
+Deno.test("the same listener subscribed twice is heard twice, until both unsubscribe", () => {
+  const { queue, ran, log } = setup();
+  const listener = log("a");
+  const first = queue.onChanged(listener);
+  const second = queue.onChanged(listener);
+  queue.changed();
+  assert.deepEqual(ran, ["a", "a"]);
+  first();
+  queue.changed();
+  assert.deepEqual(ran, ["a", "a", "a"]);
+  second();
+  queue.changed();
+  assert.deepEqual(ran, ["a", "a", "a"]);
+});
