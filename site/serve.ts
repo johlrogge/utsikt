@@ -3,31 +3,33 @@
 // listed here, is not found.
 
 const dist = "site/dist";
-const port = portOf(Deno.args);
-const types: ReadonlyMap<string, string> = new Map([
+/** The content type of each kind of file the build writes; any other is not found. */
+export const types: ReadonlyMap<string, string> = new Map([
   ["html", "text/html; charset=utf-8"],
   ["js", "text/javascript; charset=utf-8"],
   ["css", "text/css; charset=utf-8"],
+  ["png", "image/png"],
 ]);
 const notFound = () => new Response("Not found\n", { status: 404 });
 
-Deno.serve({
-  hostname: "127.0.0.1",
-  port,
-  onListen: ({ hostname, port }) => console.log(`http://${hostname}:${port}/`),
-}, async (request) => {
-  const path = new URL(request.url).pathname;
-  const name = path === "/" ? "index.html" : path.slice(1);
-  const type = types.get(name.match(/^[\w-]+\.(\w+)$/)?.[1] ?? "");
-  if (type === undefined) return notFound();
-  try {
-    const body = await Deno.readFile(`${dist}/${name}`);
-    return new Response(body, { headers: { "content-type": type } });
-  } catch (error) {
-    if (error instanceof Deno.errors.NotFound) return notFound();
-    throw error;
-  }
-});
+/** Answers a request with the file `read` gives for its name. */
+export function handler(
+  read: (name: string) => Promise<Uint8Array<ArrayBuffer>>,
+): (request: Request) => Promise<Response> {
+  return async (request) => {
+    const path = new URL(request.url).pathname;
+    const name = path === "/" ? "index.html" : path.slice(1);
+    const type = types.get(name.match(/^[\w-]+\.(\w+)$/)?.[1] ?? "");
+    if (type === undefined) return notFound();
+    try {
+      const body = await read(name);
+      return new Response(body, { headers: { "content-type": type } });
+    } catch (error) {
+      if (error instanceof Deno.errors.NotFound) return notFound();
+      throw error;
+    }
+  };
+}
 
 function portOf(args: readonly string[]): number {
   const at = args.indexOf("--port");
@@ -39,4 +41,13 @@ function portOf(args: readonly string[]): number {
     );
   }
   return port;
+}
+
+if (import.meta.main) {
+  Deno.serve({
+    hostname: "127.0.0.1",
+    port: portOf(Deno.args),
+    onListen: ({ hostname, port }) =>
+      console.log(`http://${hostname}:${port}/`),
+  }, handler((name) => Deno.readFile(`${dist}/${name}`)));
 }
