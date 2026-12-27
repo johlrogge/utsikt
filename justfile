@@ -8,7 +8,7 @@ check:
 
 # Run the tests
 test:
-    deno test --quiet
+    deno test --quiet --allow-read=README.md
 
 # Time a redraw of big lists, plain rows against memo rows, on the fake DOM
 bench:

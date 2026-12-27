@@ -38,12 +38,20 @@ export function entries(text: string): Entry[] {
     .map(({ signature, doc }) => ({ signature, doc }));
 }
 
-/** The first `ts` block under the heading, so the page shows what README shows. */
-export function fenced(markdown: string, heading: string): string {
-  const after = markdown.split(`\n${heading}\n`)[1] ?? "";
+/** The first `lang` block under the heading, so the page shows what README shows. */
+export function fenced(
+  markdown: string,
+  heading: string,
+  lang: string,
+): string {
+  const after = `\n${markdown}`.split(`\n${heading}\n`)[1];
+  if (after === undefined) throw new Error(`no heading ${heading}`);
   const under = after.split(/^## /m)[0]!;
-  const block = under.split(/^```ts\n/m)[1]?.split(/^```$/m)[0];
-  if (block === undefined) throw new Error(`no ts block under ${heading}`);
+  const open = under.split(new RegExp(`^\`\`\`${lang}\n`, "m"))[1];
+  const block = open?.match(/^([^]*?)^```$/m)?.[1];
+  if (block === undefined || block.trim() === "") {
+    throw new Error(`no ${lang} block under ${heading}`);
+  }
   return block;
 }
 
@@ -101,7 +109,9 @@ async function build(): Promise<void> {
     sources[name] = await Deno.readTextFile(`site/${name}`);
   }
   const readme = await Deno.readTextFile("README.md");
-  sources["README.md"] = fenced(readme, "## A small page");
+  for (const lang of ["html", "ts"]) {
+    sources[`small-page.${lang}`] = fenced(readme, "## A small page", lang);
+  }
   await Deno.writeTextFile(
     `${dist}/data.js`,
     `export const api = ${JSON.stringify(api)};\n` +

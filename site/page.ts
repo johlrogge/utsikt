@@ -107,7 +107,7 @@ type Id = (typeof sections)[number]["id"];
 const at = (id: Id) => sections.find((s) => s.id === id)!;
 
 /** What utsikt does the same on every page, where to try it, and where README tells. */
-const owned: readonly {
+export const owned: readonly {
   name: string;
   text: string;
   at?: { id: string; title: string };
@@ -183,6 +183,9 @@ const owned: readonly {
     readme: "A small page",
   },
 ];
+
+/** README's recipes, which the page names and has no demo of. */
+export const recipes = ["Drag to reorder", "Column resizer", "Swipe to remove"];
 
 function update(state: State, action: Action): State {
   switch (action.type) {
@@ -273,7 +276,7 @@ function view(state: State): View<Action>[] {
             ),
           ),
         ),
-        demo(state, ex.counter),
+        demo(state, ex.counter, "aside"),
       ),
     ),
     what(),
@@ -289,7 +292,9 @@ function view(state: State): View<Action>[] {
           "the same host:",
       ),
       source(state, "host.ts"),
-      [ex.lines, ex.rows, ex.confirm, ex.wave].map((e) => demo(state, e)),
+      [ex.lines, ex.rows, ex.confirm, ex.wave].map((e) =>
+        demo(state, e, "example")
+      ),
     ),
     started(),
     section(
@@ -365,6 +370,11 @@ function owns(): View<Action> {
           ),
         )
       ),
+    ),
+    h(
+      "p",
+      {},
+      `Recipes made of these, in README: ${recipes.join(", ")}.`,
     ),
     h(
       "p",
@@ -451,15 +461,20 @@ function model(state: State): View<Action> {
       h("code", {}, "report"),
       ", and the last good state and screen stay:",
     ),
-    demo(state, ex.broken),
+    demo(state, ex.broken, "example"),
   );
 }
 
-function demo(state: State, example: Example): View<Action> {
+/** An example on its own, beside its source on a wide screen, or set aside, stacked. */
+function demo(
+  state: State,
+  example: Example,
+  kind: "example" | "aside",
+): View<Action> {
   const failure = state.failures[example.id];
   return h(
     "article",
-    { id: example.id, key: example.id, class: "example" },
+    { id: example.id, key: example.id, class: kind },
     h(
       "div",
       { class: "side" },
@@ -495,10 +510,7 @@ function started(): View<Action> {
       {},
       "The page's HTML has an element to draw in, and loads the script:",
     ),
-    code(
-      '<!DOCTYPE html>\n<title>Lines</title>\n<main id="app"></main>\n' +
-        '<script type="module" src="lines.js"></script>',
-    ),
+    code(sources["small-page.html"] ?? ""),
     h(
       "p",
       {},
@@ -512,7 +524,7 @@ function started(): View<Action> {
       h("code", {}, "stop"),
       " draws:",
     ),
-    code(sources["README.md"] ?? ""),
+    code(sources["small-page.ts"] ?? ""),
     h(
       "p",
       {},
