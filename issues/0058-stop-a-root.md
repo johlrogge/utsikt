@@ -1,5 +1,5 @@
 ---
-status: open
+status: doing
 roadmap: console
 ---
 
@@ -7,7 +7,7 @@ roadmap: console
 
 From MDMA (question 1422, ask 2, quoted): "A root stop: start returns { dispatch, stop }; stop drops later actions, draws nothing, and releases observers, listeners and the overlay stack. MDMA has about 14 roots; it writes its own wrapper meanwhile."
 
-## Plan, waiting on the operator's OK
+## Plan (the operator: yes, build it, question 1425)
 
 - A renderer drawn empty already releases everything: its observers, its frame loops, its document and window listeners, its overlays and the inert it set. So stopping a root is drawing it empty, one rule, and no second teardown path.
 - `start` returns `{ dispatch, stop }`. `stop()` drops every later action and draw, and draws the host's empty screen once. `Host` gets `empty: Screen` (`[]` for utsikt's views).
