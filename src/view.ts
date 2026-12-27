@@ -109,7 +109,7 @@ interface Tags extends SvgTags {
       target?: "_blank";
       rel?: "noopener noreferrer";
       referrerpolicy?: "no-referrer";
-      "aria-current"?: "page" | "location" | "true";
+      "aria-current"?: AriaCurrent;
     };
     events: never;
   };
@@ -147,7 +147,7 @@ interface Tags extends SvgTags {
       /** Whether the field or panel that the button opens is open. */
       "aria-expanded"?: AriaState;
       "aria-disabled"?: AriaState;
-      "aria-current"?: "page" | "location" | "true";
+      "aria-current"?: AriaCurrent;
       /** Out of the Tab order, as a button inside a row that is a focus unit. */
       tabindex?: "-1";
     };
@@ -229,6 +229,9 @@ interface Plain {
 
 /** HTML's own words for an aria state, which must be written out when false. */
 type AriaState = `${boolean}`;
+
+/** Left out, it is absent, which is what `false` means in ARIA. */
+type AriaCurrent = "page" | "location" | "true";
 
 interface CommonAttrs {
   /** Identity among siblings: the node follows its key when the order changes. */

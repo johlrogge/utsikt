@@ -18,5 +18,5 @@ From MDMA (question 1445, quoted): "utsikt's <a> takes no aria-current, so the c
 
 ## Cost
 
-- src: +2 lines (src/view.ts): `"aria-current"?: "page" | "location" | "true"` on `a` and on `button`. Nothing in src/reconcile.ts: an attribute left out is already absent.
-- tests/reconcile_test.ts: 1 test (drawn on a link and a button, removed when left out); the type check refuses `"false"` and `aria-current` on a `span`. A README line after the card example.
+- src: +5 lines (src/view.ts): `type AriaCurrent = "page" | "location" | "true"` beside `AriaState`, with its comment and a blank line, and `"aria-current"?: AriaCurrent` on `a` and on `button`. Nothing in src/reconcile.ts: an attribute left out is already absent.
+- tests/reconcile_test.ts: 1 test (drawn on a link and a button, removed when left out); the type check refuses `"false"` and `aria-current` on a `span`. A README line in Forms, beside the on/off attributes.
