@@ -1,5 +1,5 @@
 ---
-status: doing
+status: done
 roadmap: console
 ---
 
@@ -16,3 +16,10 @@ From MDMA (question 1422, ask 1, quoted): "Re-measure a watch.viewport after ANY
 ## Done when
 
 - A root above a windowed list that changes height in its draw gives the list its new `top` in the next frame, tested with two renderers on one queue.
+
+## Cost
+
+- src: +16 lines (20 added, 4 removed): src/frame.ts +10, src/reconcile.ts +6.
+- `Frames` gets `changed()` and `onChanged(listener)`, which returns the unsubscribe. A renderer's draw that wrote calls `queue.changed()` in place of telling its own watchers; a renderer listens with its `tell` only while it has viewport watchers, so its own watchers and a sibling's are measured by one rule, in one frame.
+- A renderer without `frames` has its own queue and behaves as before.
+- Tests: a sibling root above a windowed list, a draw that writes nothing, listening only while watching (render([]) unsubscribes), and `changed`/`onChanged` on the queue.

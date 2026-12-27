@@ -133,3 +133,15 @@ Deno.test("a frame whose callbacks throw twice throws both", () => {
       error.errors.map((e) => e.message).join() === "one,two",
   );
 });
+
+Deno.test("changed tells every listener at once, until it unsubscribes", () => {
+  const { doc, queue, ran, log } = setup();
+  const offA = queue.onChanged(log("a"));
+  queue.onChanged(log("b"));
+  queue.changed();
+  assert.deepEqual(ran, ["a", "b"]);
+  offA();
+  queue.changed();
+  assert.deepEqual(ran, ["a", "b", "b"]);
+  assert.deepEqual(doc.frames, [], "changed asks for no frame itself");
+});
