@@ -1,5 +1,5 @@
 ---
-status: open
+status: doing
 roadmap: console
 ---
 
@@ -7,7 +7,7 @@ roadmap: console
 
 From MDMA (question 1457, quoted): "the filters sheet's BPM fields need inputmode ("decimal"/"numeric") and maxlength on a text input; utsikt's text field takes neither, so MDMA casts them in one place. Could the text field take inputmode and maxlength? Not blocking." For MDMA #262 S5.3b.
 
-## Plan, waiting on the operator's OK
+## Plan (the operator: yes, build and release v0.30.0, question 1458)
 
 - `TextInput` takes `inputmode?: "decimal" | "numeric"` and `maxlength?: number`, as the `textarea`'s `rows` is a number. Other `inputmode` words (`tel`, `email`, `url`, `search`, `none`) wait for a page that uses them.
 - About 2 lines in src/view.ts; a test that both are drawn and removed when left out; the README's field paragraph.
