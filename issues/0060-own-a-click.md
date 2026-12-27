@@ -1,5 +1,5 @@
 ---
-status: doing
+status: done
 roadmap: behaviours
 ---
 
@@ -17,3 +17,9 @@ From MDMA (question 1438, quoted): "a card is an <a> (the whole card opens the a
 ## Done when
 
 - A button with `clicks: "own"` inside an `a` stops the link from following when its click gives an action, and keeps it when it gives `null`, tested.
+
+## Cost
+
+- src: +19 lines net (src/view.ts +13, src/reconcile.ts +7 −1): `Clicks` and `Clicked`, the `clicks` field and attribute, split out by `viewsOf` and kept on the mounted element; one line in `claim` beside the keydown one. 9 of them are code, the rest comments and blank lines.
+- Over the plan's 5: the field goes through the same four places as `keys` (Element, Attrs, viewsOf, MountedElement), each a line or two.
+- tests/clicks_own_test.ts, 5 tests and a type check per tag (`a` and `textarea` refuse `clicks`); a README paragraph with the card example beside `keys: "own"`.
