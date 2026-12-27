@@ -294,7 +294,8 @@ export function renderer<A extends Tagged>(
   // While an element has `autoscroll`, the pointer's last position, captured or not,
   // and one frame loop; with none, the loop ends at its next frame.
   const scrolling = new Map<MountedElement<A>, Autoscroll<A>>();
-  const frame = (options.frames ?? frames(doc.frame?.bind(doc))).next;
+  const queue = options.frames ?? frames(doc.frame?.bind(doc));
+  const frame = queue.next;
   let pointerY: number | null = null;
   let requested = false;
   const onPointermove = (e: Event) =>
@@ -355,17 +356,22 @@ export function renderer<A extends Tagged>(
   };
   // Each element with the place it was last told, so that it is told only a change:
   // a draw after its action measures the same, and tells nothing.
+  // While one watches, the renderer also hears the queue's `changed`, which a draw that
+  // wrote, of this renderer or another root on the queue, gives: one page, one layout.
   const viewing = new Map<MountedElement<A>, Viewport | null>();
   let due = false;
   const hear = toggled(() => viewport(), [
     ["scroll", tell, { passive: true }],
     ["resize", tell, { passive: true }],
   ]);
+  const heed = subscribed(() => queue.onChanged(tell));
   function viewed(mounted: MountedElement<A>, on: boolean): void {
     if (on === viewing.has(mounted)) return;
     if (on) viewing.set(mounted, null);
     else viewing.delete(mounted);
-    hear(viewing.size > 0);
+    const watched = viewing.size > 0;
+    hear(watched);
+    heed(watched);
     if (on) tell();
   }
   function tell(): void {
@@ -410,7 +416,7 @@ export function renderer<A extends Tagged>(
     wrote = false;
     if (views === done) {
       restore();
-      if (wrote) tell();
+      if (wrote) queue.changed();
       return;
     }
     done = null;
@@ -429,7 +435,7 @@ export function renderer<A extends Tagged>(
     stack = kept;
     listen(stack.length > 0);
     scrolls();
-    if (wrote) tell();
+    if (wrote) queue.changed();
     moveFocus(draw, dropped);
     // After the focus, so that a missing id leaves the modal with it.
     inert(trapping() !== undefined);
@@ -781,13 +787,25 @@ function toggled(
   target: () => HostTarget,
   listeners: readonly Listener[],
 ): (on: boolean) => void {
-  let listening = false;
-  return (on) => {
-    if (on === listening) return;
+  return subscribed(() => {
     const at = target();
-    listening = on;
-    const change = on ? "addEventListener" : "removeEventListener";
-    for (const [type, l, options] of listeners) at[change](type, l, options);
+    const change = (to: "addEventListener" | "removeEventListener") => {
+      for (const [type, l, options] of listeners) at[to](type, l, options);
+    };
+    change("addEventListener");
+    return () => change("removeEventListener");
+  });
+}
+
+/** Subscribes when turned on, and calls what that returned when turned off. */
+function subscribed(subscribe: () => () => void): (on: boolean) => void {
+  let off: (() => void) | null = null;
+  return (on) => {
+    if (on === (off !== null)) return;
+    if (off) {
+      off();
+      off = null;
+    } else off = subscribe();
   };
 }
 

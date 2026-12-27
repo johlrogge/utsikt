@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { about, entries } from "../site/build.ts";
+import { about, entries, statics } from "../site/build.ts";
+import { handler } from "../site/serve.ts";
 import { open } from "../site/page.ts";
 import { frames } from "../src/frame.ts";
 import { FakeDocument, type FakeElement } from "./dom.ts";
@@ -152,4 +153,28 @@ Deno.test("the API leaves private entries out, in the order of the source", () =
     { signature: "function late(): void", doc: "Comes last." },
   ]);
   assert.equal(about("// One\n// two.\n\nimport x;"), "One two.");
+});
+
+Deno.test("the server serves every file the build copies, and its scripts", async () => {
+  const serve = handler((name) =>
+    Promise.resolve(new TextEncoder().encode(name))
+  );
+  for (const name of [...statics, "main.js", "lines.js", ""]) {
+    const response = await serve(new Request(`http://127.0.0.1/${name}`));
+    await response.body?.cancel();
+    assert.equal(response.status, 200, `/${name}`);
+  }
+});
+
+Deno.test("the server doesn't find a file of an unknown type, or one that isn't there", async () => {
+  const serve = handler((name) =>
+    name === "there.html"
+      ? Promise.resolve(new Uint8Array())
+      : Promise.reject(new Deno.errors.NotFound(name))
+  );
+  for (const name of ["notes.txt", "dir/page.html", "gone.css"]) {
+    const response = await serve(new Request(`http://127.0.0.1/${name}`));
+    await response.body?.cancel();
+    assert.equal(response.status, 404, `/${name}`);
+  }
 });
