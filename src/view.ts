@@ -174,7 +174,7 @@ export interface SvgTags {
 }
 
 interface TextInput {
-  type?: "text" | "password";
+  type?: "text" | "password" | "search";
   name: string;
   value: string;
   /** The id of a datalist with suggestions. */

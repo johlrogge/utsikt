@@ -612,6 +612,20 @@ Deno.test("a function turns the event into an action, or into nothing", () => {
   assert.deepEqual(actions, [{ type: "typed", text: "hi" }]);
 });
 
+Deno.test("a search field's clear button gives the field's action", () => {
+  const { root, actions, render } = setup();
+  render([h("input", {
+    type: "search",
+    name: "narrow",
+    value: "abba",
+    on: { input: (e) => ({ type: "typed", text: e.currentTarget.value }) },
+  })]);
+  const [node] = root.all("input");
+  assert.equal(node!.getAttribute("type"), "search");
+  node!.type("");
+  assert.deepEqual(actions, [{ type: "typed", text: "" }]);
+});
+
 Deno.test("a form submits by its action, and never loads a page", () => {
   const { doc, root, actions, render } = setup();
   const form = (submit: Action | null) =>
