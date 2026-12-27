@@ -34,6 +34,6 @@ Design, CSS plus `class` attributes, no framework:
 
 ## Cost
 
-In site/, 713 lines net: page.ts +256 (the owns section and README's recipes, the frames paragraph, folds in the state, the header with the counter), rows.ts +108 (new), site.css +327 (palette, bands, layout, demos, folds), build.ts +22 (rows.ts, and README's small page, its HTML and its script, read at build time, so "Getting started" stays in step with it). tests/site_test.ts +108, among them one that every README section the page names is a heading in README.md; `just test` may read README.md for it. No change in src/.
+In site/, 723 lines net: page.ts +256 (the owns section and README's recipes, the frames paragraph, folds in the state, the header with the counter), rows.ts +108 (new), site.css +327 (palette, bands, layout, demos, folds), build.ts +32 (rows.ts; README's small page, its HTML and its script, read at build time, so "Getting started" stays in step with it; and the build stops if a README section the page names is not a heading there). tests/site_test.ts +107, in memory. No change in src/.
 
 The counter is the header's demo, beside the logo; the other examples keep their place, and "Break the view" moved under the model.

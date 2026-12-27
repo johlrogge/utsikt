@@ -3,6 +3,7 @@
 // `deno doc`, the source text of the examples, and README's small page.
 
 import type { Entry, Module } from "./data.js";
+import { owned, recipes } from "./page.js";
 
 const dist = "site/dist";
 /** Files in site/ that are not part of the page. */
@@ -38,16 +39,21 @@ export function entries(text: string): Entry[] {
     .map(({ signature, doc }) => ({ signature, doc }));
 }
 
+/** The text under a heading, up to the next `## `; one that isn't there throws. */
+export function under(markdown: string, heading: string): string {
+  const after = `\n${markdown}`.split(`\n${heading}\n`)[1];
+  if (after === undefined) throw new Error(`no heading ${heading}`);
+  return after.split(/^## /m)[0]!;
+}
+
 /** The first `lang` block under the heading, so the page shows what README shows. */
 export function fenced(
   markdown: string,
   heading: string,
   lang: string,
 ): string {
-  const after = `\n${markdown}`.split(`\n${heading}\n`)[1];
-  if (after === undefined) throw new Error(`no heading ${heading}`);
-  const under = after.split(/^## /m)[0]!;
-  const open = under.split(new RegExp(`^\`\`\`${lang}\n`, "m"))[1];
+  const open =
+    under(markdown, heading).split(new RegExp(`^\`\`\`${lang}\n`, "m"))[1];
   const block = open?.match(/^([^]*?)^```$/m)?.[1];
   if (block === undefined || block.trim() === "") {
     throw new Error(`no ${lang} block under ${heading}`);
@@ -109,6 +115,10 @@ async function build(): Promise<void> {
     sources[name] = await Deno.readTextFile(`site/${name}`);
   }
   const readme = await Deno.readTextFile("README.md");
+  // Every README section the page names is there, or the build stops.
+  for (const name of [...owned.map(({ readme }) => readme), ...recipes]) {
+    under(readme, `## ${name}`);
+  }
   for (const lang of ["html", "ts"]) {
     sources[`small-page.${lang}`] = fenced(readme, "## A small page", lang);
   }

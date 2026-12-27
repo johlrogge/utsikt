@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
-import { about, entries, fenced, statics } from "../site/build.ts";
+import { about, entries, fenced, statics, under } from "../site/build.ts";
 import { handler } from "../site/serve.ts";
-import { open, owned, recipes } from "../site/page.ts";
+import { open } from "../site/page.ts";
 import { frames } from "../src/frame.ts";
 import { FakeDocument, type FakeElement } from "./dom.ts";
 
@@ -265,16 +265,15 @@ Deno.test("README's small page fails on a missing heading, and on a missing bloc
   missing(before(["## A small page", "```ts\n\n```"]), "no ts block");
 });
 
-Deno.test("every README section the page names is a heading in README", async () => {
-  const readme = await Deno.readTextFile("README.md");
-  const headings = new Set(
-    readme.split("\n").filter((line) => line.startsWith("## ")),
+Deno.test("the text under a heading runs to the next, and a missing one throws", () => {
+  const readme = "Intro.\n## Canvas\nPaint.\n## Forms\nFields.\n";
+  assert.equal(under(readme, "## Canvas"), "Paint.\n");
+  assert.equal(under(readme, "## Forms"), "Fields.\n");
+  assert.throws(
+    () => under(readme, "## Long lists"),
+    Error,
+    "no heading ## Long lists",
   );
-  const named = [
-    ...owned.map(({ readme }) => readme),
-    ...recipes,
-  ];
-  assert.deepEqual(named.filter((name) => !headings.has(`## ${name}`)), []);
 });
 
 Deno.test("the server serves every file the build copies, and its scripts", async () => {
