@@ -55,6 +55,14 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.28.0
+
+- **Changed:** canvas (#59). `h("canvas", { paint: paint(draw, data) })`: `draw(g, data, size, last)` draws in CSS pixels on a reset canvas, and what it returns comes back as `last` at its next paint, `undefined` the first time and for a new node. The renderer paints when `draw` or `data` changes by reference, as `memo` decides, and when the canvas changes size; it owns the canvas's `width`, `height` and `devicePixelRatio`. A draw that throws is tried again at the next draw that reaches the canvas, and doesn't stop the other canvases. Pointer input goes through `on` and `capture`; `role: "img"` takes an `aria-label`. See "Canvas" in `README.md`.
+- **Breaks:**
+  - A project's own `HostViewport` needs `devicePixelRatio`. A browser's `window` has it.
+  - `tests/dom.ts`: an element has `width`, `height`, `getContext("2d")`, which gives a recording context, `drawn` (what it recorded, `width` and `height` sets included) and `hasContext`; `doc.viewport.devicePixelRatio` is 1 unless set.
+- **In your code:** CSS must give a canvas both a width and a height: without them it grows on a high-density screen. Keep `draw` defined once and `data` the same reference until it changes, as for `memo`.
+
 ### v0.27.0
 
 - **Changed:**
