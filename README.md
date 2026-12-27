@@ -322,6 +322,19 @@ Only a touch swipes. A mouse gives nothing, so it neither captures nor draws, ex
 
 A row's keys are owned as its pointer is. With `keys: "own"` on a `div`, `li`, `input` or `textarea`, a `keydown` whose handler gives an action stops the key's default, before the action: a track row with `tabindex: "0"` plays on Space and Enter, and the page does not scroll. One that gives `null` keeps it: Alt+Up on the first row moves nothing, and the browser does what it does. Without `keys`, every key keeps its default.
 
+A click is owned the same way. With `clicks: "own"` on a `div`, `li`, `button` or `canvas`, a `click` whose handler gives an action stops the click's default, before the action; one that gives `null` keeps it. So a card that is a link, with a play button inside it, plays without following the link. Only the default is stopped: the click still bubbles, and an enclosing element's click action still comes after the button's.
+
+```ts
+h("a", { href: `/albums/${album.id}`, class: "card" }, [
+  h("button", {
+    type: "button",
+    clicks: "own",
+    on: { click: { type: "played", album: album.id } },
+  }, "Play"),
+  album.title,
+]);
+```
+
 ## Focus from the state
 
 With `focus: { when: token }` on an `input`, `textarea`, `button`, `div` or `li`, a draw that keeps the element and finds the token changed since the draw before gives it the focus, and scrolls it into view to the nearest edge, as `on-create` does. A draw that creates it gives it the focus too when the token was never drawn before, on any element. So a step to a row that isn't drawn yet, such as the first row of the next page, focuses it in the draw that creates it, while a list drawn anew with old tokens, as when a filter or a tab hid it for a while, never takes the focus back. The renderer keeps every token it has drawn for that: one small entry per step of the focus with a count, freed when the page reloads. On the first draw a created element doesn't ask; `on-create` is for that. The same token on later draws asks for nothing either, so a click elsewhere stays where it went. The token is compared per element, with the one that element had in the draw before: a row that newly gets the token asks, whatever its value, so a page that moves `current` without counting up still moves the focus, and the count is only needed to ask again for the row that has it. The token is a string or a number from the state. Make it a count in the state that every ask counts up, one for the whole page: a new count is then new to every element, kept or created. A token that names something, such as a row's key, may have been drawn before, and then a created row with it doesn't ask.
