@@ -55,6 +55,18 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.27.0
+
+- **Changed:**
+  - A viewport watcher told after a sibling root's draw (#57): `Frames` has `changed()` and `onChanged(listener)`, which gives its unsubscribe. A renderer whose draw changed something calls `changed()`, and every renderer on the same queue with `watch.viewport` measures in the next frame, so a root above a list that changes height moves the list's window. A renderer listens only while it has watchers.
+  - Stop an app and its root (#58): `start` returns `{ dispatch, stop }`. `stop()` drops every later action, effect dispatch and scheduled draw, and draws the host's empty screen at once, which releases the root's observers, listeners, frame loops, overlays, `outside` inert and its queue subscription. The focus inside the root goes to the body. Effects later in the same step as `stop()` still run; their dispatches do nothing. See "A small page" in `README.md`.
+- **Breaks:**
+  - `start` returns `{ dispatch, stop }`, not the dispatch: take `.dispatch`.
+  - `Host` needs `empty: Screen`: `empty: []` for utsikt's views.
+  - A project's own `Frames` needs `changed` and `onChanged`; `frames()` has them.
+  - `tests/dom.ts` is unchanged.
+- **In your code:** `const { dispatch } = start(…)`, and `empty: []` in the host. A page of several roots puts them on one `frames()` queue, and stops a root with its `stop`.
+
 ### v0.26.0
 
 - **Changed:**
