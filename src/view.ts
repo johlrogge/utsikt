@@ -109,6 +109,7 @@ interface Tags extends SvgTags {
       target?: "_blank";
       rel?: "noopener noreferrer";
       referrerpolicy?: "no-referrer";
+      "aria-current"?: "page" | "location" | "true";
     };
     events: never;
   };
@@ -146,6 +147,7 @@ interface Tags extends SvgTags {
       /** Whether the field or panel that the button opens is open. */
       "aria-expanded"?: AriaState;
       "aria-disabled"?: AriaState;
+      "aria-current"?: "page" | "location" | "true";
       /** Out of the Tab order, as a button inside a row that is a focus unit. */
       tabindex?: "-1";
     };

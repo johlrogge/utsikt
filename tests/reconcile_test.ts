@@ -503,6 +503,19 @@ Deno.test("an aria state that is false is written out", () => {
   assert.equal(root.all("button")[0]!.getAttribute("aria-pressed"), "false");
 });
 
+Deno.test("aria-current is drawn on a link and a button, and removed when left out", () => {
+  const { root, render } = setup();
+  render([
+    h("a", { href: "/playlists/1", "aria-current": "page" }),
+    h("button", { type: "button", "aria-current": "true" }),
+  ]);
+  assert.equal(root.all("a")[0]!.getAttribute("aria-current"), "page");
+  assert.equal(root.all("button")[0]!.getAttribute("aria-current"), "true");
+  render([h("a", { href: "/playlists/1" }), h("button", { type: "button" })]);
+  assert.equal(root.all("a")[0]!.getAttribute("aria-current"), null);
+  assert.equal(root.all("button")[0]!.getAttribute("aria-current"), null);
+});
+
 const item = (key: string): View<Action> =>
   h(
     "article",
@@ -700,6 +713,11 @@ export function typedPerTag(): void {
   h("button", { type: "button", "aria-pressed": false });
   // @ts-expect-error only a button is pressed
   h("div", { "aria-pressed": "true" });
+  h("a", { href: "/", "aria-current": "location" });
+  // @ts-expect-error aria-current takes the words a page names, or is left out
+  h("a", { href: "/", "aria-current": "false" });
+  // @ts-expect-error only a link or a button is current
+  h("span", { "aria-current": "page" });
   // @ts-expect-error a rect has a place and a size
   h("rect", { x: "0", y: "0" });
   // @ts-expect-error a rect's values are text
