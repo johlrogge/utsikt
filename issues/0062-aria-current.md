@@ -1,5 +1,5 @@
 ---
-status: open
+status: doing
 roadmap: console
 ---
 
@@ -7,7 +7,7 @@ roadmap: console
 
 From MDMA (question 1445, quoted): "utsikt's <a> takes no aria-current, so the console's rail can no longer tell a screen reader which playlist is the current page (it was aria-current="page" in the DOM version), and the library's tabs, which navigate, could be links with aria-current="page" instead of aria-pressed buttons. Could a and button take aria-current ("page" | "true" | "location" | absent)? Not blocking; MDMA merges with data-current meanwhile." For MDMA #262 S5.2.
 
-## Plan, waiting on the operator's OK
+## Plan (the operator: yes, into v0.29.0, questions 1446 and 1449)
 
 - `a` and `button` take `"aria-current"?: "page" | "location" | "true"`; left out, it is absent, as `false` means in ARIA. Only the values a page names; `step`, `date` and `time` when one needs them.
 - About 2 lines in src/view.ts; a type test and a drawn-attribute test; a line in the README beside the link's attributes.
