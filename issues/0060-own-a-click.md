@@ -1,0 +1,19 @@
+---
+status: open
+roadmap: behaviours
+---
+
+# A click owned as a key is: its default stopped when it gives an action
+
+From MDMA (question 1438, quoted): "a card is an <a> (the whole card opens the album) with a play button inside it. The button's on.click handler has to call event.preventDefault() so the link doesn't follow, which is impure inside an utsikt handler. keys: "own" covers a key's default, not a click's. Could an element declare that utsikt stops its click's default (and/or propagation) when its handler gives an action, e.g. a 'click: "own"' like keys: "own"?" For MDMA #262 S5.1.
+
+## Plan, waiting on the operator's OK
+
+- `clicks: "own"`, the same rule as `keys: "own"`: a `click` whose handler gives an action stops the click's default, before the action; one that gives `null` keeps it. On the elements that take a click. The same place in the renderer (`claim`) does both.
+- Default only, not propagation: the card's link doesn't follow, and an enclosing element's own click action still comes, as nested click actions do now (the innermost first). A page that wants the outer one not to act gives it no action for that click.
+- Not a rule for every click: a click action on a `summary`, or inside a `label`, would then stop the browser's own toggle. Only an element that says so owns its clicks.
+- About 5 lines in src; tests (a button in a link: the link's default stopped when the button acts, kept when it gives null); a sentence beside `keys: "own"` in the README.
+
+## Done when
+
+- A button with `clicks: "own"` inside an `a` stops the link from following when its click gives an action, and keeps it when it gives `null`, tested.
