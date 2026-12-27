@@ -275,7 +275,7 @@ function started<S, A extends Tagged>(app: App<S, A, never, View<A>[]>) {
   doc.viewport.innerHeight = 500;
   const queue = frames(doc.frame.bind(doc));
   let draws = 0;
-  const dispatch = start(app, {
+  const { dispatch } = start(app, {
     mount: (dispatch) => {
       const draw = renderer(root, doc, dispatch, { frames: queue });
       return (views) => {
@@ -285,6 +285,7 @@ function started<S, A extends Tagged>(app: App<S, A, never, View<A>[]>) {
     },
     run: () => {},
     schedule: queue.draw,
+    empty: [],
   });
   return { doc, root, dispatch, draws: () => draws };
 }

@@ -31,6 +31,7 @@ export function mount<S, A extends Tagged>(
     },
     run: () => {},
     schedule: place.frames.draw,
+    empty: [],
     report: place.failed,
   });
 }

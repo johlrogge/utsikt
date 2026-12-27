@@ -72,10 +72,11 @@ function page({ draft, lines }: State): View<Action>[] {
 const root = document.getElementById("app")!;
 const queue = frames(); // One queue for the page's frames.
 
-start({ init, update, view: page }, {
+const { dispatch, stop } = start({ init, update, view: page }, {
   mount: (dispatch) => renderer(root, document, dispatch, { frames: queue }),
   run: () => {}, // This page has no effects.
   schedule: queue.draw,
+  empty: [], // What `stop` draws.
 });
 ```
 
@@ -84,6 +85,8 @@ start({ init, update, view: page }, {
 The renderer and the app share one frame queue. `queue.next` runs a callback in the next frame, once per frame however many; the renderer measures and autoscrolls in it. `queue.draw`, from a callback of the frame that runs, runs one at that frame's end, after its callbacks; from outside a frame, or from a draw, it runs in the next frame, in its turn in the queue. So an action from a measure, such as a scroll's `watch.viewport`, is drawn before the browser paints, and an action from an event waits for the next frame, one draw for all. What `next` queues in a frame goes to the following one, so neither a draw that asks for a measure nor one whose draw dispatches again loops in a frame. A callback that throws stops none of the others; the frame throws it after them. `schedule: (draw) => requestAnimationFrame(draw)` still works, a frame later, and a renderer without `frames` has its own queue. `frames(request)` runs its frames with `request`, `requestAnimationFrame` by default; in a test, `frames(doc.frame.bind(doc))` puts them on `doc.tick()` of `tests/dom.ts`.
 
 If `update` or `page` throws, the page keeps its last good state and screen, and tries again on the next action. The error goes to the host's `report`, if it has one, or else to `console.error`.
+
+`start` gives the `dispatch` that sends the page an action from outside, and `stop`. `stop()` draws the host's `empty` screen at once, not in a frame, so it works on a hidden page that gets none. A renderer drawn empty releases all it holds: its observers, its autoscroll loop, its document and window listeners, its overlays and the inert it set. After it, every action, an effect's dispatch included, and a draw already scheduled, does nothing; a second `stop` too. A page with several roots stops each one before it drops its element.
 
 ## Dialogs and menus
 
