@@ -1,5 +1,5 @@
 ---
-status: doing
+status: done
 roadmap: console
 ---
 
@@ -16,3 +16,8 @@ From MDMA (question 1448, quoted): "utsikt's text input doesn't accept type: "se
 ## Done when
 
 - An input with `type: "search"` type-checks without a cast, and its clear (an `input` with an empty value) gives the field's action, tested.
+
+## Cost
+
+- src: +1 −1 lines (src/view.ts): `TextInput`'s `type` takes `"search"`.
+- tests/reconcile_test.ts: 1 test, a search field drawn without a cast whose clear (an `input` with an empty value) gives the field's action. A README paragraph in Forms on the text field's types.
