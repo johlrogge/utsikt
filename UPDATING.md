@@ -55,6 +55,17 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.29.0
+
+- **Changed:**
+  - An element owns its clicks as it owns its keys (#60, #61): `owns: ["keydown", "click"]`, typed to the events the element takes. A `keydown` or `click` in it whose handler gives an action stops the event's default, before the action; one that gives `null` keeps it. Only the default: an enclosing element's own click action still comes. A button inside a link with `owns: ["click"]` acts without the link following. See "Keys and clicks an element owns" in `README.md`.
+  - `a` and `button` take `"aria-current": "page" | "location" | "true"`; left out, it is absent (#62).
+  - The text field takes `type: "search"` (#63).
+- **Breaks:**
+  - `keys: "own"` is gone: write `owns: ["keydown"]`.
+  - Tests that compare `h`'s data as a whole: an element has `owns` (undefined when left out) in place of `keys`.
+- **In your code:** replace every `keys: "own"` with `owns: ["keydown"]`. A click handler that called `event.preventDefault()` to stop a link or another default can give its action and own the click instead.
+
 ### v0.28.0
 
 - **Changed:** canvas (#59). `h("canvas", { paint: paint(draw, data) })`: `draw(g, data, size, last)` draws in CSS pixels on a reset canvas, and what it returns comes back as `last` at its next paint, `undefined` the first time and for a new node. The renderer paints when `draw` or `data` changes by reference, as `memo` decides, and when the canvas changes size; it owns the canvas's `width`, `height` and `devicePixelRatio`. A draw that throws is tried again at the next draw that reaches the canvas, and doesn't stop the other canvases. Pointer input goes through `on` and `capture`; `role: "img"` takes an `aria-label`. See "Canvas" in `README.md`.
