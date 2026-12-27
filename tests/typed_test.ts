@@ -41,6 +41,7 @@ function started(view: (name: string) => View<Action>[], own = false) {
     },
     run: () => {},
     schedule: own ? (draw) => doc.frame(draw) : queue.draw,
+    empty: [],
   });
   doc.tick();
   return { doc, root, draws: () => draws };

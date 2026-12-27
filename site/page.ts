@@ -316,7 +316,7 @@ export interface Where {
 }
 
 export function open(where: Where): void {
-  const dispatch = start({
+  const { dispatch } = start({
     init: { state: { failures: {} }, effects: [] },
     update: (state, action: Action) => ({
       state: update(state, action),
@@ -328,6 +328,7 @@ export function open(where: Where): void {
       renderer(where.root, where.doc, dispatch, { frames: where.frames }),
     run: () => {},
     schedule: where.frames.draw,
+    empty: [],
   });
   // The page's first draw, scheduled before this, makes the examples' elements.
   where.frames.draw(() => {

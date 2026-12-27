@@ -13,10 +13,11 @@ Deno.test("effects run in order, and actions share one draw until it happens", (
   const scheduled: (() => void)[] = [];
   const drawn: string[] = [];
   const effects: string[] = [];
-  const dispatch = start(app, {
+  const { dispatch } = start(app, {
     mount: () => (screen) => drawn.push(screen),
     run: (effect) => effects.push(effect),
     schedule: (draw) => scheduled.push(draw),
+    empty: "",
   });
   dispatch({ type: "add", n: 1 });
   dispatch({ type: "add", n: 2 });
@@ -54,10 +55,11 @@ function startRisky() {
   const drawn: string[] = [];
   const effects: string[] = [];
   const reported: unknown[] = [];
-  const dispatch = start(risky, {
+  const { dispatch } = start(risky, {
     mount: () => (screen) => drawn.push(screen),
     run: (effect) => effects.push(effect),
     schedule: (draw) => scheduled.push(draw),
+    empty: "",
     report: (error) => reported.push((error as Error).message),
   });
   const flush = () => scheduled.splice(0).forEach((draw) => draw());
@@ -106,7 +108,7 @@ function startKeeping(init = keeping.init) {
   const effects: string[] = [];
   let views = 0;
   const view = (state: { sum: number }) => (views++, keeping.view(state));
-  const dispatch = start({ ...keeping, init, view }, {
+  const { dispatch } = start({ ...keeping, init, view }, {
     mount: () => (screen) => screens.push(screen),
     run: (effect, dispatch) => {
       effects.push(effect);
@@ -116,6 +118,7 @@ function startKeeping(init = keeping.init) {
       if (effect === "then add") dispatch({ type: "add", n: 1 });
     },
     schedule: (draw) => scheduled.push(draw),
+    empty: { text: "" },
   });
   const flush = () => scheduled.splice(0).forEach((draw) => draw());
   const drawn = () => screens.map((screen) => screen.text);
