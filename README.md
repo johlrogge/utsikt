@@ -86,7 +86,7 @@ The renderer and the app share one frame queue. `queue.next` runs a callback in 
 
 If `update` or `page` throws, the page keeps its last good state and screen, and tries again on the next action. The error goes to the host's `report`, if it has one, or else to `console.error`.
 
-`start` gives the `dispatch` that sends the page an action from outside, and `stop`. `stop()` draws the host's `empty` screen at once, not in a frame, so it works on a hidden page that gets none. A renderer drawn empty releases all it holds: its observers, its autoscroll loop, its document and window listeners, its overlays and the inert it set. After it, every action, an effect's dispatch included, and a draw already scheduled, does nothing; a second `stop` too. A page with several roots stops each one before it drops its element.
+`start` gives the `dispatch` that sends the page an action from outside, and `stop`. `stop()` draws the host's `empty` screen at once, not in a frame, so it works on a hidden page that gets none. A renderer drawn empty releases all it holds: its observers, its autoscroll loop, its document and window listeners, its overlays and the inert it set, and the focus inside the root goes to the body. After it, every action, an effect's dispatch included, and a draw already scheduled, does nothing; a second `stop` too. Effects later in the step whose effect called `stop` still run, but their dispatches do nothing. A page with several roots stops each one before it drops its element.
 
 ## Dialogs and menus
 
