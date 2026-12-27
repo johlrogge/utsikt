@@ -33,7 +33,7 @@ Deno.test("h gives plain data, with nested lists flattened and null left out", (
       overlay: undefined,
       focus: undefined,
       capture: undefined,
-      keys: undefined,
+      owns: undefined,
       watch: undefined,
       autoscroll: undefined,
       paint: undefined,
@@ -47,7 +47,7 @@ Deno.test("h gives plain data, with nested lists flattened and null left out", (
           overlay: undefined,
           focus: undefined,
           capture: undefined,
-          keys: undefined,
+          owns: undefined,
           watch: undefined,
           autoscroll: undefined,
           paint: undefined,
@@ -503,6 +503,19 @@ Deno.test("an aria state that is false is written out", () => {
   assert.equal(root.all("button")[0]!.getAttribute("aria-pressed"), "false");
 });
 
+Deno.test("aria-current is drawn on a link and a button, and removed when left out", () => {
+  const { root, render } = setup();
+  render([
+    h("a", { href: "/playlists/1", "aria-current": "page" }),
+    h("button", { type: "button", "aria-current": "true" }),
+  ]);
+  assert.equal(root.all("a")[0]!.getAttribute("aria-current"), "page");
+  assert.equal(root.all("button")[0]!.getAttribute("aria-current"), "true");
+  render([h("a", { href: "/playlists/1" }), h("button", { type: "button" })]);
+  assert.equal(root.all("a")[0]!.getAttribute("aria-current"), null);
+  assert.equal(root.all("button")[0]!.getAttribute("aria-current"), null);
+});
+
 const item = (key: string): View<Action> =>
   h(
     "article",
@@ -597,6 +610,20 @@ Deno.test("a function turns the event into an action, or into nothing", () => {
   node!.type("hi");
   node!.fire("keydown");
   assert.deepEqual(actions, [{ type: "typed", text: "hi" }]);
+});
+
+Deno.test("a search field's clear button gives the field's action", () => {
+  const { root, actions, render } = setup();
+  render([h("input", {
+    type: "search",
+    name: "narrow",
+    value: "abba",
+    on: { input: (e) => ({ type: "typed", text: e.currentTarget.value }) },
+  })]);
+  const [node] = root.all("input");
+  assert.equal(node!.getAttribute("type"), "search");
+  node!.type("");
+  assert.deepEqual(actions, [{ type: "typed", text: "" }]);
 });
 
 Deno.test("a form submits by its action, and never loads a page", () => {
@@ -700,6 +727,11 @@ export function typedPerTag(): void {
   h("button", { type: "button", "aria-pressed": false });
   // @ts-expect-error only a button is pressed
   h("div", { "aria-pressed": "true" });
+  h("a", { href: "/", "aria-current": "location" });
+  // @ts-expect-error aria-current takes the words a page names, or is left out
+  h("a", { href: "/", "aria-current": "false" });
+  // @ts-expect-error only a link or a button is current
+  h("span", { "aria-current": "page" });
   // @ts-expect-error a rect has a place and a size
   h("rect", { x: "0", y: "0" });
   // @ts-expect-error a rect's values are text

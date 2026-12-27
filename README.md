@@ -202,7 +202,11 @@ A field shows the `value` of the state. Each draw writes the attributes it last 
 
 An attribute that is on or off takes two words, never `true` and `false`: its own name for on, and a word for off. `disabled` is `"disabled"` or `"enabled"`, `readonly` is `"readonly"` or `"editable"`, `required` is `"required"` or `"optional"`, `multiple` is `"multiple"` or `"single"`, and `open` on `details` is `"open"` or `"closed"`.
 
+`aria-current` on a link or a button, as the open playlist in a rail, is `"page"`, `"location"` or `"true"`, never `"false"`: left out, it is absent, which is what `false` means in ARIA.
+
 A field or a button that the view marks with `focus: "on-create"` takes the focus when a draw creates it, and with `"select-on-create"` its text is selected too, as for a "Restore as…" field that opens with the old name in it. It takes the focus without the browser's scroll, with `preventScroll`, and is then scrolled into view to the nearest edge, so a field already in view stays where it is. A draw that keeps it leaves the focus alone, and if one draw creates several, the last one has it. One behind an open modal doesn't take the focus. Text fields give `blur` when the focus leaves them, which may be during a draw that moves the focus; a field that a draw removes gives none in `tests/dom.ts`, while a browser may give one in the middle of the draw, so a host should draw after `dispatch` returns, as `start()` does, not inside it. Each draw moves the focus at most once: to the last element in document order that asks for it, with `on-create` or with a new token (see [Focus from the state](#focus-from-state)), never one behind an open modal; else to a new overlay's first one; else back after a removal, to the nearest element that can have it, with `preventScroll`, so that a windowed list that drops the focused row doesn't scroll the page away. An element that can't have the focus, such as a `div` without `tabindex`, is skipped, and the next rule applies.
+
+A text field's `type` is `"text"`, the default, `"password"` or `"search"`, with the same `value` and `input`. The browser's clear button in a search field gives `input` with an empty value.
 
 A file field has no `value`, since browsers throw on writing one. To clear its choice after a save, change its `key`, here a count of uploads in the state: the field is made anew.
 
@@ -318,9 +322,24 @@ function update(s: S, a: Action): S {
 
 Only a touch swipes. A mouse gives nothing, so it neither captures nor draws, except a press after a swipe, which ends `swiped` so that its click opens. A second finger is ignored until the first is up. A move carries where the finger is, not how far it went, so a move that comes before the draw loses nothing, and one that comes before the draw of the press gives `null` and captures nothing, until the next one. Past a third of the list's width, the end removes the row; short of it, the row snaps back. When the row takes the finger, the button's `lostpointercapture` bubbles to the row and the list, which don't listen for it, so the swipe goes on. A row removed during its swipe, by a `removed` from elsewhere, takes the swipe with it, or no later touch could start one. `touch-action: pan-y` leaves a vertical move to the browser, which scrolls and gives `pointercancel`, and that drops the swipe. When the list can't scroll, the browser cancels nothing, so the list marks the touch as a scroll itself: a move past 10px from the press, more down than across, while nothing has the touch, makes `by` `"scroll"`, and no row takes the touch after that, however far it goes to the side. The row's own test, more to the left than down, keeps a first move down and to the left from being taken before the list sees it. The update decides who has the touch, since the views only know the last draw: two moves before a draw can give a `scrolled` and then a `swipeMoved`, or the other way round, and the update takes the first and ignores the second. A late `swipeMoved` still captures the finger on the row, which changes nothing: the row draws no swipe, and the end still bubbles to the list. The views' tests only save actions, so a scroll gives `scrolled` once. The scroll ends with the touch, as a swipe does. The browser may still give a click after a swipe, and the state ignores it until the next `pointerdown`; a tap that drifts by 10px or less captures nothing, so its click opens.
 
-## Keys a row owns
+## Keys and clicks an element owns
 
-A row's keys are owned as its pointer is. With `keys: "own"` on a `div`, `li`, `input` or `textarea`, a `keydown` whose handler gives an action stops the key's default, before the action: a track row with `tabindex: "0"` plays on Space and Enter, and the page does not scroll. One that gives `null` keeps it: Alt+Up on the first row moves nothing, and the browser does what it does. Without `keys`, every key keeps its default.
+An element owns its keys and clicks as it owns its pointer. `owns` lists the events it owns, of the ones its tag gives: `"keydown"` on a `div`, `li`, `input` or `textarea`, and `"click"` on a `div`, `li`, `button` or `canvas`. An owned event whose handler gives an action stops its default, before the action; one that gives `null` keeps it. Without `owns`, or with `owns: []`, every event keeps its default.
+
+With `owns: ["keydown"]`, a track row with `tabindex: "0"` plays on Space and Enter, and the page does not scroll. Alt+Up on the first row gives `null` and moves nothing, and the browser does what it does.
+
+With `owns: ["click"]`, a card that is a link, with a play button inside it, plays without following the link. Only the default is stopped: the click still bubbles, and an enclosing element's click action still comes after the button's.
+
+```ts
+h("a", { href: `/albums/${album.id}`, class: "card" }, [
+  h("button", {
+    type: "button",
+    owns: ["click"],
+    on: { click: { type: "played", album: album.id } },
+  }, "Play"),
+  album.title,
+]);
+```
 
 ## Focus from the state
 
@@ -352,7 +371,7 @@ const list = (s: State) =>
     h("li", {
       key: row.key,
       tabindex: row.key === s.current ? "0" : "-1",
-      keys: "own",
+      owns: ["keydown"],
       on: {
         keydown: (e) => {
           const step = by(e);
@@ -614,7 +633,7 @@ The drop index is worked out, never stored: the dragged row's middle moves by ho
 
 ## Column resizer
 
-A column's width is state too, and a resizer needs nothing more than [the pointer](#swipe-to-remove) and [keys a row owns](#keys-a-row-owns). It is a `div` with `role: "separator"`, in the Tab order with `tabindex: "0"`, that tells its width with `aria-valuenow` between `aria-valuemin` and `aria-valuemax`, as numbers. Its `pointerdown` captures the pointer and records where the press began and the width then; its moves change the width by how far the pointer went. Its keys step the width, and the width is written as a custom property on the list, for the CSS to lay out the columns:
+A column's width is state too, and a resizer needs nothing more than [the pointer](#swipe-to-remove) and [keys an element owns](#keys-and-clicks-an-element-owns). It is a `div` with `role: "separator"`, in the Tab order with `tabindex: "0"`, that tells its width with `aria-valuenow` between `aria-valuemin` and `aria-valuemax`, as numbers. Its `pointerdown` captures the pointer and records where the press began and the width then; its moves change the width by how far the pointer went. Its keys step the width, and the width is written as a custom property on the list, for the CSS to lay out the columns:
 
 ```ts
 type Action =
@@ -687,7 +706,7 @@ function resizer(s: S): View<Action> {
     "aria-valuemax": max,
     tabindex: "0",
     capture: "pointer",
-    keys: "own",
+    owns: ["keydown"],
     on: {
       pointerdown: ({ button, pointerId, clientX: x }) =>
         s.resize || button !== 0 ? null : { type: "resizeBegan", pointerId, x },
@@ -748,7 +767,7 @@ function update(s: S, a: Action): S {
 
 - `aria-valuenow` follows the width because both come from the same state: a move or a key changes `width`, and the next draw writes it to `--col-title` and to `aria-valuenow` together. A screen reader tells the new value as the keys change it.
 - The update clamps every width, in `sized`, from the pointer and from the keys alike, so the column never goes past `min` or `max`, and `aria-valuenow` stays between the two.
-- The keys give data, not widths: Left and Right a step, `stepped`, that the update adds to the width in the state, and Home and End `min` and `max`. So a held key, whose presses may come before the next draw, loses no step. Every other key gives `null`, so Tab and the rest keep their default. With `keys: "own"`, the keys that act stop their default, such as Home scrolling the page. A separator with `"aria-orientation": "horizontal"`, between rows, takes Up and Down instead.
+- The keys give data, not widths: Left and Right a step, `stepped`, that the update adds to the width in the state, and Home and End `min` and `max`. So a held key, whose presses may come before the next draw, loses no step. Every other key gives `null`, so Tab and the rest keep their default. With `owns: ["keydown"]`, the keys that act stop their default, such as Home scrolling the page. A separator with `"aria-orientation": "horizontal"`, between rows, takes Up and Down instead.
 - Only a press of the main button resizes, and a second pointer is ignored. `pointerup`, `pointercancel` and a lost capture end the resize where it is.
 - A move by any pointer but the resize's gives `null`, so a hovering mouse draws nothing, and a second finger that slides over the resizer isn't captured.
 - `touch-action: none` keeps a touch on the resizer from scrolling the page. The resizer is out of the grid, a 24px wide target for a finger centred on the column's edge, with a 2px line drawn in its middle, so the head's columns line up with the rows'.
@@ -807,7 +826,7 @@ const list = (s: State) =>
         tabindex: i === s.current ? "0" : "-1",
         "aria-posinset": i + 1,
         "aria-setsize": s.tracks.length,
-        keys: "own",
+        owns: ["keydown"],
         on: {
           focusin: { type: "focused", index: i },
           keydown: (e) => {

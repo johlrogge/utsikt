@@ -8,6 +8,7 @@ import {
   type Element,
   type Focus,
   type FocusWhen,
+  type Owned,
   type Paint,
   type Size,
   type Style,
@@ -163,7 +164,7 @@ interface MountedElement<A extends Tagged> {
   overlay: Element<A>["overlay"];
   focus: Focus | undefined;
   capture: Element<A>["capture"];
-  keys: Element<A>["keys"];
+  owns: Element<A>["owns"];
   watch: Element<A>["watch"];
   style: Style;
   children: readonly Mounted<A>[];
@@ -617,7 +618,7 @@ export function renderer<A extends Tagged>(
       overlay: undefined,
       focus: undefined,
       capture: undefined,
-      keys: undefined,
+      owns: undefined,
       watch: undefined,
       style: {},
       children: [],
@@ -680,7 +681,7 @@ export function renderer<A extends Tagged>(
     patchStyle(element, view.style);
     patchEvents(element, view.on);
     element.capture = view.capture;
-    element.keys = view.keys;
+    element.owns = view.owns;
     patchPaint(element, view.paint);
     watch(element, view.watch, view.paint);
     autoscroll(element, view.autoscroll);
@@ -760,7 +761,8 @@ export function renderer<A extends Tagged>(
 
   // What the element owns, it takes from the browser before the action: the pointer, on
   // the first press or move that acts, so that the gesture follows it outside the node
-  // even when the action takes the node away, and the key, whose default is stopped.
+  // even when the action takes the node away, and the key or click, whose default is
+  // stopped.
   function claim(mounted: MountedElement<A>, type: string, event: Event): void {
     const { node, capture } = mounted;
     const { pointerId, buttons } = event as PointerEvent;
@@ -770,7 +772,7 @@ export function renderer<A extends Tagged>(
     if (pressed && capture && !node.hasPointerCapture(pointerId)) {
       node.setPointerCapture(pointerId);
     }
-    if (type === "keydown" && mounted.keys === "own") event.preventDefault();
+    if (mounted.owns?.includes(type as Owned)) event.preventDefault();
   }
 
   function patchChildren(
