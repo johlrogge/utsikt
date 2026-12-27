@@ -1,7 +1,7 @@
 /* The logo's colours: its night, the mountain's cream, the water's sky, the sun's orange. */
 :root {
   color-scheme: light dark;
-  --night: #0b0b0c;
+  --night: #000;
   --cream: #fbf6ec;
   --sky: #9ddcf5;
   --sun: #ff8526;
@@ -9,11 +9,11 @@
   --ink: light-dark(#111, var(--cream));
   --muted: color-mix(in srgb, var(--ink) 72%, var(--ground));
   --line: color-mix(in srgb, var(--ink) 18%, transparent);
+  /* The sun, darker on cream, so a focus ring has 3:1 on the ground and the tints. */
+  --focus: light-dark(#b34700, var(--sun));
   --tint: color-mix(in srgb, var(--sky) 16%, var(--ground));
   --radius: 10px;
-  font-family:
-    system-ui, -apple-system, "Segoe UI", Roboto, Cantarell, "Noto Sans",
-    "Liberation Sans", sans-serif;
+  font-family: system-ui, sans-serif;
   font-size: 100%;
   line-height: 1.6;
 }
@@ -72,17 +72,17 @@ a {
 }
 
 a:hover {
-  color: light-dark(#b34700, var(--sun));
+  color: var(--focus);
   text-decoration-thickness: 3px;
 }
 
 :focus-visible {
-  outline: 3px solid var(--sun);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 
 code, pre, textarea {
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-family: ui-monospace, monospace;
 }
 
 :not(pre) > code {
@@ -122,10 +122,8 @@ pre {
   margin: 0;
 }
 
-/* The logo's ground is pure black; lighten lets the band's night show through it. */
 .hero h1 img {
   display: block;
-  mix-blend-mode: lighten;
   width: min(100%, 30rem);
   height: auto;
 }
@@ -190,6 +188,10 @@ pre {
   font-size: 0.9375rem;
 }
 
+.aside > .fold {
+  margin-top: 1.5rem;
+}
+
 /* An example: the live demo beside its folded source on a wide screen. */
 .example {
   display: grid;
@@ -203,21 +205,11 @@ pre {
   min-width: 0;
 }
 
-.hero .example {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
 @media (min-width: 960px) {
   .example {
     grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
     gap: 2.5rem;
     align-items: start;
-  }
-
-  .hero .example {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -248,13 +240,6 @@ pre {
   content: "";
 }
 
-#counter-demo [role="status"] {
-  margin-top: 0;
-  font-size: 1.5rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
 .demo button, .dialog button {
   min-width: 44px;
   min-height: 44px;
@@ -270,10 +255,6 @@ pre {
 
 .demo button:hover {
   border-color: var(--ink);
-}
-
-.demo button:active {
-  transform: translateY(1px);
 }
 
 .demo label {
@@ -345,6 +326,7 @@ pre {
 }
 
 .rows > li:focus-visible {
+  outline: 3px solid var(--focus);
   outline-offset: -3px;
 }
 
@@ -384,7 +366,7 @@ pre {
   display: none;
 }
 
-.example > .fold summary::after {
+article > .fold summary::after {
   color: var(--muted);
   content: "source";
   font-weight: 400;
@@ -434,7 +416,6 @@ pre {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: var(--ground);
-  box-shadow: 0 6px 20px rgb(0 0 0 / 0.18);
 }
 
 .demo .menu button {
