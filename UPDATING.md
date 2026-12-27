@@ -55,6 +55,12 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.30.0
+
+- **Changed:** the text field takes `inputmode: "decimal" | "numeric"` and `maxlength` as a number (#64).
+- **Breaks:** nothing.
+- **In your code:** nothing; a cast that gave a text field `inputmode` or `maxlength` can go.
+
 ### v0.29.0
 
 - **Changed:**
