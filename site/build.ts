@@ -1,6 +1,6 @@
 // Builds the site into site/dist, from the root of the repo: esbuild compiles each .ts
 // file on its own, the page's static files are copied, and data.js gets the API, from
-// `deno doc`, and the source text of the examples.
+// `deno doc`, the source text of the examples, and README's small page.
 
 import type { Entry, Module } from "./data.js";
 
@@ -13,6 +13,7 @@ const shown = [
   "host.ts",
   "counter.ts",
   "lines.ts",
+  "rows.ts",
   "broken.ts",
   "confirm.ts",
   "wave.ts",
@@ -35,6 +36,15 @@ export function entries(text: string): Entry[] {
     .filter(({ signature }) => !signature.startsWith("private "))
     .toSorted((a, b) => a.at - b.at)
     .map(({ signature, doc }) => ({ signature, doc }));
+}
+
+/** The first `ts` block under the heading, so the page shows what README shows. */
+export function fenced(markdown: string, heading: string): string {
+  const after = markdown.split(`\n${heading}\n`)[1] ?? "";
+  const under = after.split(/^## /m)[0]!;
+  const block = under.split(/^```ts\n/m)[1]?.split(/^```$/m)[0];
+  if (block === undefined) throw new Error(`no ts block under ${heading}`);
+  return block;
 }
 
 /** The comment lines at the top of a file, as one paragraph. */
@@ -90,6 +100,8 @@ async function build(): Promise<void> {
   for (const name of shown) {
     sources[name] = await Deno.readTextFile(`site/${name}`);
   }
+  const readme = await Deno.readTextFile("README.md");
+  sources["README.md"] = fenced(readme, "## A small page");
   await Deno.writeTextFile(
     `${dist}/data.js`,
     `export const api = ${JSON.stringify(api)};\n` +
