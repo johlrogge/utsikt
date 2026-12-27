@@ -1,8 +1,9 @@
 // Builds the site into site/dist, from the root of the repo: esbuild compiles each .ts
 // file on its own, the page's static files are copied, and data.js gets the API, from
-// `deno doc`, and the source text of the examples.
+// `deno doc`, the source text of the examples, and README's small page.
 
 import type { Entry, Module } from "./data.js";
+import { owned, recipes } from "./page.js";
 
 const dist = "site/dist";
 /** Files in site/ that are not part of the page. */
@@ -13,6 +14,7 @@ const shown = [
   "host.ts",
   "counter.ts",
   "lines.ts",
+  "rows.ts",
   "broken.ts",
   "confirm.ts",
   "wave.ts",
@@ -35,6 +37,28 @@ export function entries(text: string): Entry[] {
     .filter(({ signature }) => !signature.startsWith("private "))
     .toSorted((a, b) => a.at - b.at)
     .map(({ signature, doc }) => ({ signature, doc }));
+}
+
+/** The text under a heading, up to the next `## `; one that isn't there throws. */
+export function under(markdown: string, heading: string): string {
+  const after = `\n${markdown}`.split(`\n${heading}\n`)[1];
+  if (after === undefined) throw new Error(`no heading ${heading}`);
+  return after.split(/^## /m)[0]!;
+}
+
+/** The first `lang` block under the heading, so the page shows what README shows. */
+export function fenced(
+  markdown: string,
+  heading: string,
+  lang: string,
+): string {
+  const open =
+    under(markdown, heading).split(new RegExp(`^\`\`\`${lang}\n`, "m"))[1];
+  const block = open?.match(/^([^]*?)^```$/m)?.[1];
+  if (block === undefined || block.trim() === "") {
+    throw new Error(`no ${lang} block under ${heading}`);
+  }
+  return block;
 }
 
 /** The comment lines at the top of a file, as one paragraph. */
@@ -89,6 +113,14 @@ async function build(): Promise<void> {
   const sources: Record<string, string> = {};
   for (const name of shown) {
     sources[name] = await Deno.readTextFile(`site/${name}`);
+  }
+  const readme = await Deno.readTextFile("README.md");
+  // Every README section the page names is there, or the build stops.
+  for (const name of [...owned.map(({ readme }) => readme), ...recipes]) {
+    under(readme, `## ${name}`);
+  }
+  for (const lang of ["html", "ts"]) {
+    sources[`small-page.${lang}`] = fenced(readme, "## A small page", lang);
   }
   await Deno.writeTextFile(
     `${dist}/data.js`,

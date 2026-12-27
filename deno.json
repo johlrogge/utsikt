@@ -34,7 +34,8 @@
     "./site/frame.js": "./src/frame.ts",
     "./site/keys.js": "./src/keys.ts",
     "./site/reconcile.js": "./src/reconcile.ts",
-    "./site/view.js": "./src/view.ts"
+    "./site/view.js": "./src/view.ts",
+    "./site/windowed.js": "./src/windowed.ts"
   },
   "exclude": [
     "site/dist",

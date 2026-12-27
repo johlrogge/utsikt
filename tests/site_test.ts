@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { about, entries, statics } from "../site/build.ts";
+import { about, entries, fenced, statics, under } from "../site/build.ts";
 import { handler } from "../site/serve.ts";
 import { open } from "../site/page.ts";
 import { frames } from "../src/frame.ts";
@@ -29,10 +29,42 @@ function openPage() {
 
 Deno.test("the contents link to every section, in order", () => {
   const { root } = openPage();
-  const links = root.all("a").map((a) => a.getAttribute("href"));
+  const toc = root.all("ul").find((ul) => ul.getAttribute("class") === "toc")!;
+  const links = toc.all("a").map((a) => a.getAttribute("href"));
   const ids = root.all("section").map((s) => `#${s.getAttribute("id")}`);
   assert.deepEqual(links, ids);
-  assert.deepEqual(ids, ["#what", "#model", "#examples", "#start", "#api"]);
+  assert.deepEqual(ids, [
+    "#what",
+    "#owns",
+    "#model",
+    "#examples",
+    "#start",
+    "#api",
+  ]);
+});
+
+Deno.test("every link on the page goes to an element on it", () => {
+  const { root } = openPage();
+  const ids = new Set(
+    ["section", "article"].flatMap((tag) =>
+      root.all(tag).map((el) => `#${el.getAttribute("id")}`)
+    ),
+  );
+  const links = root.all("a").map((a) => a.getAttribute("href")!);
+  assert.deepEqual(links.filter((href) => !ids.has(href)), []);
+});
+
+Deno.test("a source opens and closes from the page's state", () => {
+  const { root, flush } = openPage();
+  const fold = () =>
+    root.all("details").find((d) => d.all("summary")[0]!.text === "rows.ts")!;
+  assert.equal(fold().getAttribute("open"), null);
+  fold().fire("toggle", { currentTarget: { open: true } });
+  flush();
+  assert.equal(fold().getAttribute("open"), "open");
+  fold().fire("toggle", { currentTarget: { open: false } });
+  flush();
+  assert.equal(fold().getAttribute("open"), null);
 });
 
 Deno.test("the counter counts, in its own element", () => {
@@ -71,6 +103,36 @@ Deno.test("Mod+Enter adds a line, and a removed line's focus goes to the next", 
   assert.equal(texts().length, 3);
   assert.equal(texts().includes("press Enter"), false);
   assert.equal(doc.activeElement, removes[2]);
+});
+
+Deno.test("ten thousand rows draw a few, and the keys move the current row", () => {
+  const { doc, flush, byId } = openPage();
+  const demo = byId("rows-demo");
+  const rows = () =>
+    demo.all("li").filter((li) => li.getAttribute("class") !== "gap");
+  const current = () =>
+    rows().filter((li) => li.getAttribute("class") === "current");
+  assert.ok(rows().length < 20);
+  rows()[0]!.focus();
+  flush();
+  assert.ok(doc.press("ArrowDown").defaultPrevented);
+  flush();
+  assert.deepEqual(current().map((li) => li.text), ["Row 2"]);
+  assert.equal(doc.activeElement, current()[0]);
+  assert.equal(doc.press("a").defaultPrevented, false);
+  doc.press("End");
+  flush();
+  assert.equal(doc.activeElement?.text, "Row 10000");
+  assert.equal(
+    (doc.activeElement as FakeElement).getAttribute("aria-posinset"),
+    "10000",
+  );
+  assert.ok(rows().length < 40);
+  assert.equal(demo.all("p")[0]!.text, "Row 10000 of 10000 is current.");
+  doc.press("ArrowDown");
+  doc.press("Home");
+  flush();
+  assert.equal(doc.activeElement?.text, "Row 1");
 });
 
 Deno.test("a broken view is reported under the example, and the next good draw clears it", () => {
@@ -169,11 +231,56 @@ Deno.test("the API leaves private entries out, in the order of the source", () =
   assert.equal(about("// One\n// two.\n\nimport x;"), "One two.");
 });
 
+Deno.test("the page's small page is README's first ts block under its heading", () => {
+  const readme = [
+    "## Before",
+    "```ts\nbefore();\n```",
+    "## A small page",
+    "```html\n<main></main>\n```",
+    "```ts\nconst page = 1;\n```",
+    "```ts\nlater();\n```",
+    "",
+  ].join("\n");
+  assert.equal(fenced(readme, "## A small page", "ts"), "const page = 1;\n");
+  assert.equal(
+    fenced(readme, "## A small page", "html"),
+    "<main></main>\n",
+  );
+});
+
+Deno.test("README's small page fails on a missing heading, and on a missing block", () => {
+  const before = (lines: string[]) => ["Intro.", ...lines, ""].join("\n");
+  const missing = (markdown: string, message: string) =>
+    assert.throws(
+      () => fenced(markdown, "## A small page", "ts"),
+      Error,
+      message,
+    );
+  missing(before(["## Other", "```ts\nx\n```"]), "no heading");
+  missing(
+    before(["## A small page", "## Next", "```ts\nx\n```"]),
+    "no ts block",
+  );
+  missing(before(["## A small page", "```ts\nunclosed();"]), "no ts block");
+  missing(before(["## A small page", "```ts\n\n```"]), "no ts block");
+});
+
+Deno.test("the text under a heading runs to the next, and a missing one throws", () => {
+  const readme = "Intro.\n## Canvas\nPaint.\n## Forms\nFields.\n";
+  assert.equal(under(readme, "## Canvas"), "Paint.\n");
+  assert.equal(under(readme, "## Forms"), "Fields.\n");
+  assert.throws(
+    () => under(readme, "## Long lists"),
+    Error,
+    "no heading ## Long lists",
+  );
+});
+
 Deno.test("the server serves every file the build copies, and its scripts", async () => {
   const serve = handler((name) =>
     Promise.resolve(new TextEncoder().encode(name))
   );
-  for (const name of [...statics, "main.js", "lines.js", ""]) {
+  for (const name of [...statics, "main.js", "lines.js", "rows.js", ""]) {
     const response = await serve(new Request(`http://127.0.0.1/${name}`));
     await response.body?.cancel();
     assert.equal(response.status, 200, `/${name}`);
