@@ -15,6 +15,7 @@ const shown = [
   "lines.ts",
   "broken.ts",
   "confirm.ts",
+  "wave.ts",
 ];
 
 /**
