@@ -1,5 +1,5 @@
 ---
-status: open
+status: doing
 roadmap: small
 ---
 
@@ -11,7 +11,7 @@ From the operator (message 1460): "make sure the promo site is up to date with n
 
 The site last changed at v0.28 (canvas). Overlays and canvas have demos; the generated API lists everything. Missing from the text and demos, most needed first: long lists (`windowed`, `memo`, `watch.viewport`), keyboard as state (`focus: { when }`, `owns`), `watch` (resized, shown), and the frame queue with `start`'s `stop` (the "Getting started" host is stale: no `frames()`, `empty`, `stop`).
 
-## Plan, waiting on the operator's OK
+## Plan (the operator: yes, build it, question 1462)
 
 Content:
 - Header: logo, pitch, one line on what utsikt owns.
