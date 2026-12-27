@@ -429,3 +429,97 @@ Deno.test("a draw that only scrolls a focused field into view measures", () => {
   render(page(2));
   assert.equal(doc.frames.length, 1);
 });
+
+// Two roots on one queue: rows above in A, and a list below it in B that watches,
+// whose actions go to `onB`. The queue counts the renderers that listen to it.
+function siblings<B extends Tagged>(onB: (action: B) => void) {
+  const doc = new FakeDocument();
+  doc.viewport.innerHeight = 500;
+  const queue = frames(doc.frame.bind(doc));
+  let listening = 0;
+  const counted = {
+    ...queue,
+    onChanged: (listener: () => void) => {
+      listening++;
+      const off = queue.onChanged(listener);
+      return () => {
+        listening--;
+        off();
+      };
+    },
+  };
+  const a = doc.createElement("section");
+  const b = doc.createElement("section");
+  const renderA = renderer<Action>(a, doc, () => {}, { frames: counted });
+  const renderB = renderer<B>(b, doc, onB, { frames: counted });
+  const above = (rows: number) =>
+    Array.from({ length: rows }, (_, i) => h("p", { key: String(i) }, "row"));
+  return { doc, b, renderA, renderB, above, listening: () => listening };
+}
+
+Deno.test("a sibling root's draw that moves a windowed list gives it its new top", () => {
+  // Up next above a long list in another root; B draws on its action.
+  const told: State[] = [];
+  const { doc, b, renderA, renderB, above } = siblings<Seen>(
+    ({ top, height }) => {
+      told.push({ top, height });
+      renderB(page({ top, height }).slice(1));
+    },
+  );
+  const drawn = () =>
+    b.all("li").filter((li) => !li.attributes.has("class")).map((li) =>
+      Number(li.text)
+    );
+  renderA(above(10));
+  renderB(page({ top: 0, height: 0 }).slice(1));
+  const list = b.all("ul")[0]!;
+  list.rect.y = 600;
+  doc.viewport.scroll(600 + 50 * 100);
+  doc.tick();
+  assert.deepEqual(drawn(), [100, 101, 102, 103, 104, 105, 106, 107, 108, 109]);
+  doc.tick();
+  assert.equal(told.length, 1);
+  // A big clear in A: the list moves up 500px, with no scroll and no resize.
+  renderA(above(0));
+  list.rect.y = 100;
+  assert.equal(doc.frames.length, 1);
+  doc.tick();
+  assert.deepEqual(told.at(-1), { top: 5500, height: 500 });
+  assert.deepEqual(drawn(), [110, 111, 112, 113, 114, 115, 116, 117, 118, 119]);
+  // B's draw wrote, so the queue measures once more, finds no change, and stops.
+  doc.tick();
+  assert.equal(told.length, 2, "told once");
+  assert.deepEqual(doc.frames, []);
+});
+
+Deno.test("a sibling root's draw that writes nothing measures nothing", () => {
+  const actions: Action[] = [];
+  const { doc, renderA, renderB, above } = siblings<Action>((action) =>
+    void actions.push(action)
+  );
+  renderA(above(3));
+  renderB([watched("list")]);
+  doc.tick();
+  assert.equal(actions.length, 1);
+  renderA(above(3));
+  assert.deepEqual(doc.frames, []);
+});
+
+Deno.test("a renderer hears the queue only while it has viewport watchers", () => {
+  const { doc, renderA, renderB, above, listening } = siblings<Action>(
+    () => {},
+  );
+  renderA(above(3));
+  renderB([h("ul", { key: "plain" })]);
+  assert.equal(listening(), 0, "no watchers, no listener");
+  renderA(above(1));
+  assert.deepEqual(doc.frames, [], "so a page without watchers pays nothing");
+  renderB([watched("one"), watched("two")]);
+  assert.equal(listening(), 1, "one listener for all its watchers");
+  renderB([watched("one")]);
+  assert.equal(listening(), 1);
+  renderB([]);
+  assert.equal(listening(), 0, "drawn empty, it stops listening");
+  renderB([watched("again")]);
+  assert.equal(listening(), 1);
+});
