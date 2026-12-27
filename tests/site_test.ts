@@ -129,6 +129,20 @@ Deno.test("the dialog keeps Tab inside and gives the focus back; the menu closes
   assert.equal(doc.activeElement, button(demo, "Update all…"));
 });
 
+Deno.test("the canvas is painted at its size, and again for more cycles", () => {
+  const { doc, flush, byId, button } = openPage();
+  const demo = byId("wave-demo");
+  const [canvas] = demo.all("canvas");
+  doc.resize(canvas!, { width: 40, height: 20 });
+  const strokes = () => canvas!.drawn.filter(([name]) => name === "stroke");
+  assert.equal(canvas!.width, 40);
+  assert.equal(strokes().length, 1);
+  button(demo, "More").fire("click");
+  flush();
+  assert.equal(strokes().length, 2);
+  assert.equal(canvas!.getAttribute("aria-label"), "A sine wave, 3 cycles");
+});
+
 Deno.test("the API leaves private entries out, in the order of the source", () => {
   const text = [
     "Defined in file:///x/src/a.ts:9:1",

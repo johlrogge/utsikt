@@ -1,5 +1,5 @@
 ---
-status: doing
+status: done
 roadmap: console
 ---
 
@@ -31,3 +31,9 @@ h("canvas", { role: "img", "aria-label": "Waveform", paint: paint(strip, deck.pe
 ```
 
 ADR-068 §2 wasn't readable from here; the design rests on the issue and MDMA's earlier asks (#10).
+
+## Cost
+
+- src: +100 lines net (src/reconcile.ts +67 −5, src/view.ts +39 −1): `Paint`, `paint`, the `canvas` tag, `HostCanvas`, `HostViewport.devicePixelRatio`; the paint rides on the `resize` observer and on `patch`, and `forget` drops it.
+- tests/dom.ts +22 (backing size, recording context, `hasContext`, `devicePixelRatio`); tests/paint_test.ts, 11 tests; a README section "Canvas"; the site's example `site/wave.ts`, a sine wave whose cycles change with two buttons (+49 lines, +17 in page, build and CSS).
+- Over the design's 60 lines in src: 18 of the 106 added are comments, and about 15 more are the formatter's line breaks of the `Paint` and `paint` signatures.

@@ -12,6 +12,7 @@ import { mount, type Place } from "./host.js";
 import { lines } from "./lines.js";
 import { type HostDocument, type HostElement, renderer } from "./reconcile.js";
 import { type View, viewsOf } from "./view.js";
+import { sine } from "./wave.js";
 
 interface State {
   /** What each example last threw, by its id, until it draws again. */
@@ -67,6 +68,14 @@ const examples: readonly Example[] = [
       "click anywhere outside it to close it.",
     file: "confirm.ts",
     mount: (place) => mount(confirm, place),
+  },
+  {
+    id: "wave",
+    title: "A canvas",
+    about:
+      "Press More or Fewer, or make the window narrower: the wave is painted again.",
+    file: "wave.ts",
+    mount: (place) => mount(sine, place),
   },
 ];
 
