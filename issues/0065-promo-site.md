@@ -1,5 +1,5 @@
 ---
-status: doing
+status: done
 roadmap: small
 ---
 
@@ -31,3 +31,9 @@ Design, CSS plus `class` attributes, no framework:
 ## Done when
 
 - Every section above is on the page, `just site` builds it, tests/site_test.ts serves it, and a picture of it at a phone and a wide width is shown to the operator before the merge.
+
+## Cost
+
+In site/, 710 lines net: page.ts +244 (the owns section, the frames paragraph, folds in the state, the header with the counter), rows.ts +108 (new), site.css +346 (palette, bands, layout, demos, folds), build.ts +12 (rows.ts, README's small page read at build time, so "Getting started" stays in step with it). tests/site_test.ts +78. No change in src/.
+
+The counter is the header's demo, beside the logo; the other examples keep their place, and "Break the view" moved under the model.
