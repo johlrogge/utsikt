@@ -1,5 +1,5 @@
 ---
-status: doing
+status: done
 roadmap: console
 ---
 
@@ -15,3 +15,8 @@ From MDMA (question 1457, quoted): "the filters sheet's BPM fields need inputmod
 ## Done when
 
 - A text field with `inputmode: "decimal"` and `maxlength: 3` type-checks without a cast and is drawn with both, tested.
+
+## Cost
+
+- src: +2 lines (src/view.ts): `TextInput` takes `inputmode` and `maxlength`.
+- tests/reconcile_test.ts: 1 test, a text field drawn with `inputmode="decimal"` and `maxlength="3"` that loses both when the view leaves them out, and 2 `@ts-expect-error` lines. A sentence in the README's Forms paragraph on the text field.

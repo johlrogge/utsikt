@@ -626,6 +626,19 @@ Deno.test("a search field's clear button gives the field's action", () => {
   assert.deepEqual(actions, [{ type: "typed", text: "" }]);
 });
 
+Deno.test("inputmode and maxlength are drawn on a text field, and removed when left out", () => {
+  const { root, render } = setup();
+  render([
+    h("input", { name: "bpm", value: "", inputmode: "decimal", maxlength: 3 }),
+  ]);
+  const [node] = root.all("input");
+  assert.equal(node!.getAttribute("inputmode"), "decimal");
+  assert.equal(node!.getAttribute("maxlength"), "3");
+  render([h("input", { name: "bpm", value: "" })]);
+  assert.equal(node!.getAttribute("inputmode"), null);
+  assert.equal(node!.getAttribute("maxlength"), null);
+});
+
 Deno.test("a form submits by its action, and never loads a page", () => {
   const { doc, root, actions, render } = setup();
   const form = (submit: Action | null) =>
@@ -780,6 +793,10 @@ export function typedPerTag(): void {
   h("button", { type: "button", disabled: true });
   // @ts-expect-error each attribute has its own words
   h("input", { name: "t", value: "", readonly: "disabled" });
+  // @ts-expect-error inputmode takes the words a page uses
+  h("input", { name: "t", value: "", inputmode: "tel" });
+  // @ts-expect-error maxlength is a number
+  h("input", { name: "t", value: "", maxlength: "3" });
   // MDMA's file field, off while a batch uploads.
   h("input", {
     type: "file",

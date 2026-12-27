@@ -185,6 +185,8 @@ interface TextInput {
   required?: Toggle<"required">;
   pattern?: string;
   placeholder?: string;
+  inputmode?: "decimal" | "numeric";
+  maxlength?: number;
   /** HTML's own words, since a missing `spellcheck` means on. */
   spellcheck?: `${boolean}`;
 }
