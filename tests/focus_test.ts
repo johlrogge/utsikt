@@ -319,7 +319,7 @@ const list = (state: Rows) =>
       s("li", {
         key: row.key,
         tabindex: row.key === state.current ? "0" : "-1",
-        keys: "own",
+        owns: ["keydown"],
         on: {
           keydown: (e) => {
             const step = by(e);

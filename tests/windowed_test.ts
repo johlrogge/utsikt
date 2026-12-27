@@ -182,7 +182,7 @@ const list = (s: S): View<Action> =>
           {
             key: t,
             tabindex: i === s.current ? "0" : "-1",
-            keys: "own",
+            owns: ["keydown"],
             "aria-posinset": i + 1,
             "aria-setsize": s.tracks.length,
             ...(i === s.current ? { focus: { when: s.asked } } : {}),

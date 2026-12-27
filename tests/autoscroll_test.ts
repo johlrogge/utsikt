@@ -196,7 +196,7 @@ for (const b of ["gone", "still"] as const) {
 Deno.test("autoscroll is optional, and may be given as undefined", () => {
   h("ul", { autoscroll: undefined, watch: undefined, style: undefined });
   h("button", { type: "button", focus: undefined, capture: undefined });
-  h("div", { keys: undefined, overlay: undefined });
+  h("div", { owns: undefined, overlay: undefined });
   // @ts-expect-error scrolled is required
   h("ul", { autoscroll: { edge: 40 } });
 });
