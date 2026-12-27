@@ -53,13 +53,33 @@ export class FakeElement extends FakeNode implements HostElement {
   readonly scrolls: { block: "nearest" }[] = [];
   #value = "";
 
-  /** A canvas's backing size, which the renderer sets. */
-  width = 0;
-  height = 0;
   /** Whether `getContext("2d")` gives a context, which a test may turn off. */
   hasContext = true;
-  /** What was done to the 2d context: each call and each property set, in order. */
+  /**
+   * What was done to the canvas: each set of its backing size, which resets the
+   * context in a browser, and each call and property set on the context, in order.
+   */
   readonly drawn: [string, ...unknown[]][] = [];
+  #width = 0;
+  #height = 0;
+
+  get width(): number {
+    return this.#width;
+  }
+
+  set width(width: number) {
+    this.#width = width;
+    this.drawn.push(["width", width]);
+  }
+
+  get height(): number {
+    return this.#height;
+  }
+
+  set height(height: number) {
+    this.#height = height;
+    this.drawn.push(["height", height]);
+  }
   #context: CanvasRenderingContext2D | null = null;
 
   /** A context that records into `drawn`, the same one each time. */

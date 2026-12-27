@@ -34,6 +34,7 @@ ADR-068 §2 wasn't readable from here; the design rests on the issue and MDMA's 
 
 ## Cost
 
-- src: +100 lines net (src/reconcile.ts +67 −5, src/view.ts +39 −1): `Paint`, `paint`, the `canvas` tag, `HostCanvas`, `HostViewport.devicePixelRatio`; the paint rides on the `resize` observer and on `patch`, and `forget` drops it.
-- tests/dom.ts +22 (backing size, recording context, `hasContext`, `devicePixelRatio`); tests/paint_test.ts, 11 tests; a README section "Canvas"; the site's example `site/wave.ts`, a sine wave whose cycles change with two buttons (+49 lines, +17 in page, build and CSS).
-- Over the design's 60 lines in src: 18 of the 106 added are comments, and about 15 more are the formatter's line breaks of the `Paint` and `paint` signatures.
+- src: +110 lines net (src/reconcile.ts +89 −17, src/view.ts +39 −1): `Paint`, `paint`, the `canvas` tag, `HostCanvas`, `HostViewport.devicePixelRatio`; one paint function, called from `patch` and from the `resize` observer, which sets the backing size (resetting the context), scales, and draws with the memory.
+- After review: the observers tell every entry of a batch, and throw the first error after it, so one canvas that throws keeps no other from its paint or its `resized`; every paint sets the backing size, so both paths reset the context the same.
+- tests/dom.ts +28 (backing size, recorded in `drawn`, a recording context, `hasContext`, `devicePixelRatio`); tests/paint_test.ts, 16 tests; a README section "Canvas"; the site's example `site/wave.ts`, a sine wave whose cycles change with two buttons (+50 lines, +17 in page, build and CSS).
+- Over the design's 60 lines in src: 25 of the 128 added are comments, about 15 more the formatter's line breaks of the `Paint` and `paint` signatures, and about 15 the batch's error handling.

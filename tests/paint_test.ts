@@ -1,9 +1,20 @@
 import assert from "node:assert/strict";
 import { renderer } from "../src/reconcile.ts";
-import { memo, paint, type Size, type View, viewsOf } from "../src/view.ts";
+import {
+  memo,
+  paint,
+  type Size,
+  type View,
+  viewsOf,
+  type Watch,
+} from "../src/view.ts";
 import { FakeDocument, type FakeElement } from "./dom.ts";
 
-type Action = { type: "pressed"; x: number } | { type: "fits"; width: number };
+type Action =
+  | { type: "pressed"; x: number }
+  | { type: "fits"; width: number }
+  | { type: "seen"; top: number }
+  | { type: "closed" };
 const h = viewsOf<Action>();
 
 function setup() {
@@ -29,14 +40,16 @@ const bars = (
 const strip = (values: readonly number[]): View<Action> =>
   h("canvas", { role: "img", paint: paint(bars, values) });
 
-// What a paint does: the transform, the clear, and then what `draw` did.
+// What every paint does: the backing size set, which resets the context and clears the
+// canvas, the scale, and then what `draw` did.
 const painted = (
   ratio: number,
   { width, height }: Size,
   ...drawn: unknown[]
 ) => [
-  ["setTransform", ratio, 0, 0, ratio, 0, 0],
-  ["clearRect", 0, 0, width, height],
+  ["width", Math.round(width * ratio)],
+  ["height", Math.round(height * ratio)],
+  ["scale", ratio, ratio],
   ...drawn,
 ];
 
@@ -74,6 +87,90 @@ Deno.test("new data paints again, in the draw; the same references don't", () =>
     canvas().drawn,
     painted(1, { width: 10, height: 10 }, ["fillRect", 0, 8, 1, 2]),
   );
+});
+
+Deno.test("new data paints in device pixels too, the context reset as at a size", () => {
+  const { doc, render, canvas } = setup();
+  doc.viewport.devicePixelRatio = 2;
+  render([strip([1])]);
+  doc.resize(canvas(), { width: 10.3, height: 10 });
+  render([strip([2])]);
+  assert.deepEqual(canvas().drawn, [
+    ...painted(2, { width: 10.3, height: 10 }, ["fillRect", 0, 9, 1, 1]),
+    ...painted(2, { width: 10.3, height: 10 }, ["fillRect", 0, 8, 1, 2]),
+  ]);
+  assert.equal(canvas().width, 21);
+});
+
+Deno.test("a hidden canvas is painted at 0 by 0", () => {
+  const { doc, render, canvas } = setup();
+  render([strip([1])]);
+  doc.resize(canvas(), { width: 10, height: 10 });
+  doc.resize(canvas(), { width: 0, height: 0 });
+  assert.deepEqual(
+    canvas().drawn.slice(-4),
+    painted(1, { width: 0, height: 0 }, ["fillRect", 0, -1, 1, 1]),
+  );
+});
+
+Deno.test("a paint is no write: a draw that only paints measures no viewport", () => {
+  const { doc, actions, render, canvas } = setup();
+  doc.viewport.innerHeight = 600;
+  const view = (values: readonly number[]) => [
+    h("ul", { watch: { viewport: ({ top }) => ({ type: "seen", top }) } }),
+    strip(values),
+  ];
+  render(view([1]));
+  doc.tick();
+  doc.resize(canvas(), { width: 10, height: 10 });
+  render(view([2]));
+  assert.equal(canvas().drawn.filter(([name]) => name === "scale").length, 2);
+  assert.deepEqual(doc.frames, []);
+  assert.deepEqual(actions, [{ type: "seen", top: -0 }]);
+});
+
+Deno.test("a canvas inside an overlay is painted", () => {
+  const { doc, render, canvas } = setup();
+  const view = (values: readonly number[]) =>
+    h(
+      "div",
+      { overlay: { kind: "modal", close: { type: "closed" } } },
+      h("button", { type: "button" }, "Close"),
+      strip(values),
+    );
+  render([view([1])]);
+  doc.resize(canvas(), { width: 10, height: 10 });
+  render([view([2])]);
+  assert.deepEqual(canvas().drawn, [
+    ...painted(1, { width: 10, height: 10 }, ["fillRect", 0, 9, 1, 1]),
+    ...painted(1, { width: 10, height: 10 }, ["fillRect", 0, 8, 1, 2]),
+  ]);
+});
+
+Deno.test("a canvas whose draw throws keeps no other in the batch from its paint or watch", () => {
+  const { doc, actions, render, root } = setup();
+  const broken = () => {
+    throw new Error("broken");
+  };
+  const fits: Watch<Action> = {
+    resized: ({ width }) => ({ type: "fits", width }),
+  };
+  render([
+    h("canvas", { key: 1, paint: paint(broken, 0), watch: fits }),
+    h("canvas", { key: 2, paint: paint(bars, [1]), watch: fits }),
+  ]);
+  const [first, second] = root.all("canvas");
+  first!.size = { width: 10, height: 10 };
+  second!.size = { width: 20, height: 10 };
+  assert.throws(() => doc.deliver(), /broken/);
+  assert.deepEqual(
+    second!.drawn,
+    painted(1, { width: 20, height: 10 }, ["fillRect", 0, 9, 1, 1]),
+  );
+  assert.deepEqual(actions, [
+    { type: "fits", width: 10 },
+    { type: "fits", width: 20 },
+  ]);
 });
 
 Deno.test("a new draw function paints again, with the same data", () => {
