@@ -68,6 +68,16 @@ Deno.test("an owned click still reaches an enclosing click action", () => {
   assert.deepEqual(actions, [{ type: "played" }, { type: "opened" }]);
 });
 
+Deno.test("a button behind a modal neither acts nor stops the click", () => {
+  const { root, actions, render } = setup();
+  render([
+    card({ clicks: "own", play: { type: "played" } }),
+    h("div", { overlay: { kind: "modal", close: { type: "opened" } } }),
+  ]);
+  assert.equal(root.all("button")[0]!.click().defaultPrevented, false);
+  assert.deepEqual(actions, []);
+});
+
 // Checked by `deno check`: each line stops compiling if the types get looser.
 export function clicksPerTag(): void {
   // @ts-expect-error a link gives no click
