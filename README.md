@@ -398,6 +398,27 @@ h("p", {
 
 An element is observed while its view has the field, so one that is removed, or a page drawn empty, leaves nothing observed. A `shown` that the view drops and puts back is observed anew, so it comes again if the element is in view. A `HostDocument` may give its own `observers`, as `tests/dom.ts` does: there `doc.resize(el, size)`, `doc.show(el)` and `doc.deliver()` play the browser's part, and a newly observed element tells its `size` and `inView` at the next of them.
 
+## Canvas
+
+A `canvas` is an element the page draws itself, such as a waveform. Its `paint` is `paint(draw, data)`, and `draw(g, data, size, last)` draws in CSS pixels on a cleared canvas:
+
+```ts
+const strip = (g: CanvasRenderingContext2D, peaks: Float32Array, { width, height }: Size) => {
+  const step = peaks.length / width;
+  for (let x = 0; x < width; x++) {
+    const p = peaks[Math.floor(x * step)]!;
+    g.fillRect(x, (height - p * height) / 2, 1, p * height);
+  }
+};
+h("canvas", { role: "img", "aria-label": "Waveform", paint: paint(strip, deck.peaks) });
+```
+
+The renderer paints when the canvas gets its first size, from the same ResizeObserver as [`watch.resized`](#size-and-visibility), whenever its size changes, and in a draw whose `draw` or `data` is not the same reference, `===`, as in the last paint, the same rule as [`memo`](#big-lists-keep-rows-stable). So `draw` is hoisted, and the data kept stable between draws. Nothing is painted before the first size, and a canvas inside a skipped `memo` is not painted. A hidden canvas, as under `display: none`, has the size 0 by 0, and is painted at it. Painting is synchronous, in the draw or in the observer's callback, not a frame later, and it is no write: a draw that only paints measures no [`watch.viewport`](#a-long-list-in-a-page-that-scrolls). The renderer owns `width` and `height`: at every paint it sets them to the CSS size times the viewport's `devicePixelRatio`, rounded, which resets the context and clears the canvas, and then scales the context by the ratio. So the page can't blank the canvas by accident, and each `draw` starts from a fresh context. CSS must give the canvas both a width and a height, as `width: 100%; height: 6rem`: without one, the canvas takes its size from its backing size, which grows at each paint on a screen with a ratio above 1.
+
+`last` is what `draw` returned the last time for this node, such as a cache of the peaks at this width, and `undefined` the first time and for a new node, as for a new key. The canvas is still cleared before every paint, so memory holds caches, not pixels. A `draw` that throws is tried again, with the memory it had, at the next draw that reaches the canvas: not one inside a skipped `memo`, nor one of the same views as the last. In the observer's callback, a canvas that throws keeps the others in the batch from nothing, and the first error is thrown after them. A canvas without a 2d context throws at every draw that reaches it, and at every new size. Pointer input comes through `on` and `capture`, as on any element. A playhead that moves every frame is not a repaint: put an element over the canvas and move it with a [custom property](#values-for-the-css).
+
+In `tests/dom.ts`, `doc.resize(el, size)` paints, `el.width` and `el.height` are the backing size, `el.drawn` records each set of them and each call and property set on the 2d context as `[name, ...args]`, `el.hasContext = false` takes the context away, and `doc.viewport.devicePixelRatio` is 1 unless a test sets it.
+
 ## Autoscroll
 
 `autoscroll` on the scrolling element, such as a list, scrolls it while the pointer is near its top or bottom, as a drag needs. The view gives it only while the drag lasts:

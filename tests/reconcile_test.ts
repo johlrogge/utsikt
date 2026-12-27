@@ -36,6 +36,7 @@ Deno.test("h gives plain data, with nested lists flattened and null left out", (
       keys: undefined,
       watch: undefined,
       autoscroll: undefined,
+      paint: undefined,
       style: {},
       children: [
         {
@@ -49,6 +50,7 @@ Deno.test("h gives plain data, with nested lists flattened and null left out", (
           keys: undefined,
           watch: undefined,
           autoscroll: undefined,
+          paint: undefined,
           style: {},
           children: ["a"],
         },

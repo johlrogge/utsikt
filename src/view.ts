@@ -39,6 +39,7 @@ export interface Element<A extends Tagged, T extends Tag = Tag> {
   readonly keys: Keys | undefined;
   readonly watch: Watch<A> | undefined;
   readonly autoscroll: Autoscroll<A> | undefined;
+  readonly paint: Paint | undefined;
   readonly style: Style;
   readonly children: readonly View<A>[];
   /** Drawn by `template(data)`, and skipped while both are the same as last time. */
@@ -135,6 +136,8 @@ interface Tags extends SvgTags {
     };
     events: "input" | "keydown" | "blur";
   };
+  /** The page draws it, with `paint`; the renderer owns its `width` and `height`. */
+  canvas: { attrs: { paint: Paint }; events: Pointer | "click" };
   button: {
     attrs: {
       type: "button" | "submit";
@@ -241,7 +244,8 @@ interface CommonAttrs {
     | "menu"
     | "menuitem"
     | "button"
-    | "separator";
+    | "separator"
+    | "img";
   "aria-modal"?: "true";
   /** What a press opens. */
   "aria-haspopup"?: "menu" | "dialog";
@@ -283,6 +287,37 @@ export interface FocusWhen {
 export interface Size {
   readonly width: number;
   readonly height: number;
+}
+
+/**
+ * How a canvas is drawn: `draw(g, data, size, last)`, in CSS pixels on a cleared canvas,
+ * when the canvas gets a size, when it changes size, and in a draw whose `draw` or
+ * `data` is not the same reference as in the last one, as with `memo`.
+ */
+export interface Paint {
+  readonly draw: (
+    g: CanvasRenderingContext2D,
+    data: never,
+    size: Size,
+    last: never,
+  ) => unknown;
+  readonly data: unknown;
+}
+
+/**
+ * A canvas's `paint`. `last` is what `draw` returned the last time for this node, such
+ * as a cache, and `undefined` the first time and for a new node.
+ */
+export function paint<D, M = undefined>(
+  draw: (
+    g: CanvasRenderingContext2D,
+    data: D,
+    size: Size,
+    last: M | undefined,
+  ) => M | void,
+  data: D,
+): Paint {
+  return { draw, data };
 }
 
 /** What the renderer tells, as actions, of an element's size and whether it is seen. */
@@ -381,6 +416,7 @@ export type Attrs<T extends Tag, A extends Tagged> =
     keys?: (T extends Keyed ? Keys : never) | undefined;
     watch?: Watch<A> | undefined;
     autoscroll?: Autoscroll<A> | undefined;
+    paint?: (T extends "canvas" ? Paint : never) | undefined;
   };
 
 type Child<A extends Tagged> = View<A> | readonly View<A>[] | null;
@@ -404,6 +440,7 @@ export function viewsOf<A extends Tagged>(): H<A> {
       keys,
       watch,
       autoscroll,
+      paint,
       style,
       ...attrs
     },
@@ -419,6 +456,7 @@ export function viewsOf<A extends Tagged>(): H<A> {
     keys: keys as Keys | undefined,
     watch,
     autoscroll,
+    paint,
     style: style ?? {},
     children: children.flat().filter((child) => child !== null),
   });
