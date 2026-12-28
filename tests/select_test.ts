@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { start } from "../src/app.ts";
 import { frames } from "../src/frame.ts";
 import { renderer } from "../src/reconcile.ts";
-import { type View, viewsOf } from "../src/view.ts";
+import { memo, type View, viewsOf } from "../src/view.ts";
 import { FakeDocument } from "./dom.ts";
 
 type Action = { type: "picked"; profile: string };
@@ -76,8 +76,8 @@ Deno.test("a select's change gives the chosen option's value", () => {
   assert.deepEqual(actions, [{ type: "picked", profile: "b" }]);
 });
 
-Deno.test("a choice the state refuses is set back by the draw of the same screen", () => {
-  // Profile "b" is not for choosing.
+// Profile "b" is not for choosing: the state keeps the old choice.
+function started(view: (profile: string) => View<Action>[]) {
   const doc = new FakeDocument();
   const root = doc.createElement("main");
   const queue = frames(doc.frame.bind(doc));
@@ -88,7 +88,7 @@ Deno.test("a choice the state refuses is set back by the draw of the same screen
       state: action.profile === "b" ? state : action.profile,
       effects: [],
     }),
-    view: (state) => [picker(["a", "b", "c"], state)],
+    view,
   }, {
     mount: (dispatch) => {
       const draw = renderer(root, doc, dispatch, { frames: queue });
@@ -99,14 +99,32 @@ Deno.test("a choice the state refuses is set back by the draw of the same screen
     empty: [],
   });
   doc.tick();
-  const [select] = root.all("select");
-  select!.choose("b");
+  return { doc, select: root.all("select")[0]!, draws: () => draws };
+}
+
+Deno.test("a choice the state refuses is set back by the draw of the same screen", () => {
+  const { doc, select, draws } = started((profile) => [
+    picker(["a", "b", "c"], profile),
+  ]);
+  select.choose("b");
   doc.tick();
-  assert.equal(draws, 2);
-  assert.equal(select!.value, "a");
-  select!.choose("c");
+  assert.equal(draws(), 2);
+  assert.equal(select.value, "a");
+  select.choose("c");
   doc.tick();
-  assert.equal(select!.value, "c");
+  assert.equal(select.value, "c");
+});
+
+const pickerRow = (profile: string) =>
+  h("div", {}, picker(["a", "b", "c"], profile));
+
+Deno.test("a refused choice in a row that memo skips is set back too", () => {
+  const { doc, select } = started((profile) => [
+    memo("div", 1, pickerRow, profile),
+  ]);
+  select.choose("b");
+  doc.tick();
+  assert.equal(select.value, "a", "the select's last drawn value is restored");
 });
 
 Deno.test("an accepted choice is not written over", () => {
@@ -134,4 +152,34 @@ Deno.test("a select draws its name and disabled", () => {
   assert.equal(select.getAttribute("name"), null);
   assert.equal(select.getAttribute("disabled"), null);
   assert.equal(select.value, "", "a select with no options has no value");
+});
+
+Deno.test("the fake select chooses as a browser does", () => {
+  const doc = new FakeDocument();
+  const select = doc.createElement("select");
+  const option = (value: string, ...attrs: string[]) => {
+    const node = doc.createElement("option");
+    node.setAttribute("value", value);
+    for (const name of attrs) node.setAttribute(name, name);
+    select.insertBefore(node, null);
+    return node;
+  };
+  const a = option("a", "disabled");
+  option("b", "selected");
+  const c = option("c", "selected");
+  assert.equal(select.value, "c", "the last option with `selected`");
+  select.value = "x";
+  assert.equal(select.value, "", "a value no option has selects nothing");
+  select.value = "a";
+  assert.equal(select.value, "a");
+  select.removeChild(a);
+  assert.equal(select.value, "c", "the chosen one removed, a reset");
+  select.choose("b");
+  c.removeAttribute("selected");
+  select.removeChild(select.all("option")[0]!);
+  assert.equal(select.value, "c", "none marked: the first not disabled");
+  const d = option("d", "disabled");
+  select.removeChild(c);
+  assert.equal(select.value, "", "none that is not disabled");
+  assert.equal(d.value, "d");
 });

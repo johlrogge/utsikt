@@ -678,7 +678,7 @@ export function renderer<A extends Tagged>(
     // Children first: an option without a value of its own has its text as value, and a
     // select's choice is among its options.
     patchChildren(element, view.children);
-    patchAttrs(element, { ...view.attrs, ...choice(view.tag, element) });
+    patchAttrs(element, { ...view.attrs, ...choice(view, element) });
     patchStyle(element, view.style);
     patchEvents(element, view.on);
     element.capture = view.capture;
@@ -901,12 +901,18 @@ function whenOf(focus: Focus | undefined): FocusWhen["when"] | undefined {
 // A select's choice is drawn as its value: the option marked `selected`, or else the
 // first, as a browser chooses. As an attribute, it is set back after a refused change.
 function choice<A extends Tagged>(
-  tag: Tag,
+  view: Element<A>,
   select: MountedElement<A>,
 ): Element<A>["attrs"] {
-  if (tag !== "select") return {};
-  const options = select.children.filter((child) => "children" in child);
-  const chosen = options.find((option) => option.attrs.selected === "selected");
+  if (view.tag !== "select") return {};
+  // The children are drawn from the views in order, so the views tell which are options.
+  const options = select.children.filter((_, i) => {
+    const child = view.children[i]!;
+    return typeof child !== "string" && child.tag === "option";
+  }) as MountedElement<A>[];
+  const chosen = options.findLast((option) =>
+    option.attrs.selected === "selected"
+  );
   return { value: (chosen ?? options[0])?.attrs.value ?? "" };
 }
 

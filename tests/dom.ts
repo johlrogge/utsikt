@@ -125,25 +125,32 @@ export class FakeElement extends FakeNode implements HostElement {
     this.valueWrites++;
   }
 
-  /** The option that the page or the user chose last, while it is one of the select's. */
-  #chosen: FakeElement | undefined;
+  /**
+   * The option that the page or the user chose last, or `null` for a value that no
+   * option has, which leaves nothing selected; `undefined` before any choice.
+   */
+  #chosen: FakeElement | null | undefined;
 
-  // As in a browser: the chosen option, or else the first one marked `selected`, or else
-  // the first. A value that no option has chooses none here, and so the default.
+  // As in a browser: the chosen option while it is still one of the select's. Before a
+  // choice, or once the chosen option is removed, HTML's reset: the last option with the
+  // `selected` attribute, or else the first that is not disabled.
   #option(): FakeElement | undefined {
-    const options = this.children.filter((child): child is FakeElement =>
+    const options = this.#options();
+    if (this.#chosen === null) return undefined;
+    if (this.#chosen && options.includes(this.#chosen)) return this.#chosen;
+    return options.findLast((option) => option.attributes.has("selected")) ??
+      options.find((option) => !option.attributes.has("disabled"));
+  }
+
+  #options(): FakeElement[] {
+    return this.children.filter((child): child is FakeElement =>
       child instanceof FakeElement && child.tag === "option"
     );
-    return options.find((option) => option === this.#chosen) ??
-      options.find((option) => option.attributes.has("selected")) ??
-      options[0];
   }
 
   #choose(value: string): void {
-    this.#chosen = this.children.find((child): child is FakeElement =>
-      child instanceof FakeElement && child.tag === "option" &&
-      child.value === value
-    );
+    this.#chosen = this.#options().find((option) => option.value === value) ??
+      null;
   }
 
   /** What a user does: pick an option of a select, which tells with `change`. */
