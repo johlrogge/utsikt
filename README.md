@@ -324,7 +324,7 @@ Only a touch swipes. A mouse gives nothing, so it neither captures nor draws, ex
 
 ## Keys and clicks an element owns
 
-An element owns its keys and clicks as it owns its pointer. `owns` lists the events it owns, of the ones its tag gives: `"keydown"` on a `div`, `li`, `input` or `textarea`, and `"click"` on a `div`, `li`, `button` or `canvas`. An owned event whose handler gives an action stops its default, before the action; one that gives `null` keeps it. Without `owns`, or with `owns: []`, every event keeps its default.
+An element owns its keys and clicks as it owns its pointer. `owns` lists the events it owns, of the ones its tag gives: `"keydown"` on a `div`, `li`, `input` or `textarea`, `"click"` on a `div`, `li`, `button` or `canvas`, and `"wheel"` on a `div` or `canvas`. An owned event whose handler gives an action stops its default, before the action; one that gives `null` keeps it. Without `owns`, or with `owns: []`, every event keeps its default.
 
 With `owns: ["keydown"]`, a track row with `tabindex: "0"` plays on Space and Enter, and the page does not scroll. Alt+Up on the first row gives `null` and moves nothing, and the browser does what it does.
 
@@ -340,6 +340,8 @@ h("a", { href: `/albums/${album.id}`, class: "card" }, [
   album.title,
 ]);
 ```
+
+A `div` or a `canvas` also gives `wheel`, a `WheelEvent` with `deltaX`, `deltaY`, `deltaMode`, `ctrlKey` and `clientX`, and with `owns: ["wheel"]` a wheel or a trackpad that gives an action doesn't scroll the page, as for a strip that zooms. A browser lets a listener stop a wheel's default only if it was added as not passive, and a passive one lets the page scroll at once. So the renderer adds the `wheel` listener passive unless the element owns `"wheel"`, and adds it again when a later draw changes that. The other events' listeners are not passive, owned or not.
 
 ## Focus from the state
 

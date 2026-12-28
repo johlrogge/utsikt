@@ -1,5 +1,5 @@
 ---
-status: doing
+status: done
 roadmap: console
 ---
 
@@ -17,3 +17,9 @@ From MDMA (question 1662, item 1, quoted): "A `wheel` event on `div` and `canvas
 ## Done when
 
 - An owned wheel on a `div` and a `canvas` stops the page from scrolling when its handler gives an action, and an unowned one stays passive, tested.
+
+## Cost
+
+- src: +14 lines net (src/reconcile.ts +14, src/view.ts 0): `div` and `canvas` give `wheel`, and `Owned` takes `"wheel"`, so `claim` is unchanged. `HostElement` is a `HostTarget`, with `removeEventListener`. `listening` keeps each type's listener with its options; `patchEvents` adds the wheel's passive unless owned, and removes and adds it again when that changes; the listener itself moved into `heard`. Other events' listeners are added with no options that matter (`{}`), as before.
+- tests/dom.ts: an element's listeners record `passive` and can be removed, a passive listener's `preventDefault` does nothing, and `wheel(init)` sends a wheel event.
+- tests/owns_test.ts: 5 tests (owned with an action on a div and a canvas, owned with null, unowned passive, the handler's fields, owning in a later draw and back) and 3 `@ts-expect-error` lines. A paragraph in the README's owns section.

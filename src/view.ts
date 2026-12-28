@@ -64,7 +64,7 @@ interface Tags extends SvgTags {
       "aria-valuemin"?: number;
       "aria-valuemax"?: number;
     };
-    events: Row["events"];
+    events: Row["events"] | "wheel";
   };
   header: Plain;
   section: { attrs: { tabindex?: "-1" }; events: never };
@@ -139,7 +139,7 @@ interface Tags extends SvgTags {
     events: "input" | "keydown" | "blur";
   };
   /** The page draws it, with `paint`; the renderer owns its `width` and `height`. */
-  canvas: { attrs: { paint: Paint }; events: Pointer | "click" };
+  canvas: { attrs: { paint: Paint }; events: Pointer | "click" | "wheel" };
   button: {
     attrs: {
       type: "button" | "submit";
@@ -387,10 +387,10 @@ type Capturing = Giving<"pointerdown">;
 
 /**
  * The events an element can own. An owned one whose handler gives an action stops its
- * default, such as Space scrolling the page or a link following; one that gives `null`
- * leaves it. The event still bubbles.
+ * default, such as Space or a wheel scrolling the page, or a link following; one that
+ * gives `null` leaves it. The event still bubbles.
  */
-export type Owned = "keydown" | "click";
+export type Owned = "keydown" | "click" | "wheel";
 
 /** The tags that can be an overlay, a row such as the one being dragged among them. */
 type Overlaid = "div" | "section" | "li";

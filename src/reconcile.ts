@@ -30,12 +30,11 @@ export interface HostText extends HostNode {
   data: string;
 }
 
-export interface HostElement extends HostNode {
+export interface HostElement extends HostNode, HostTarget {
   readonly namespaceURI: string | null;
   getAttribute(name: string): string | null;
   setAttribute(name: string, value: string): void;
   removeAttribute(name: string): void;
-  addEventListener(type: string, listener: (event: Event) => void): void;
   insertBefore(node: HostNode, before: HostNode | null): unknown;
   removeChild(node: HostNode): unknown;
   /** Custom properties, for the page's CSS. */
@@ -158,7 +157,8 @@ interface MountedText {
 interface MountedElement<A extends Tagged> {
   readonly identity: string;
   readonly node: HostElement;
-  readonly listening: Set<string>;
+  /** Its listener per event type, with the options it was added with. */
+  readonly listening: Map<string, Listener>;
   attrs: Element<A>["attrs"];
   on: Element<A>["on"];
   overlay: Element<A>["overlay"];
@@ -612,7 +612,7 @@ export function renderer<A extends Tagged>(
     return {
       identity,
       node,
-      listening: new Set(),
+      listening: new Map(),
       attrs: {},
       on: {},
       overlay: undefined,
@@ -679,7 +679,7 @@ export function renderer<A extends Tagged>(
     patchChildren(element, view.children);
     patchAttrs(element, view.attrs);
     patchStyle(element, view.style);
-    patchEvents(element, view.on);
+    patchEvents(element, view.on, view.owns);
     element.capture = view.capture;
     element.owns = view.owns;
     patchPaint(element, view.paint);
@@ -729,34 +729,48 @@ export function renderer<A extends Tagged>(
   }
 
   // One listener per node and event type. It looks the handler up when the event comes,
-  // so it always uses the latest view.
+  // so it always uses the latest view. A browser decides when a listener is added
+  // whether it may stop a wheel's default, so the wheel's is passive unless owned, and
+  // added again when that changes.
   function patchEvents(
     mounted: MountedElement<A>,
     on: Element<A>["on"],
+    owns: Element<A>["owns"],
   ): void {
     mounted.on = on;
+    const { node, listening } = mounted;
     for (const type of Object.keys(on)) {
-      if (mounted.listening.has(type)) continue;
-      mounted.listening.add(type);
-      mounted.node.addEventListener(type, (event) => {
-        // A form submits by its action alone, even when it is ignored.
-        if (type === "submit") event.preventDefault();
-        const handler = behind(mounted.node) ? undefined : mounted.on[type];
-        const action = typeof handler === "function"
-          ? handler(event as never)
-          : handler;
-        try {
-          if (action) claim(mounted, type, event);
-        } finally {
-          if (action) {
-            handled.add(event);
-            acted.add(mounted);
-            dispatch(action);
-          }
-          closeOutside(event);
-        }
-      });
+      const options: Listening = type === "wheel" && !owns?.includes("wheel")
+        ? { passive: true }
+        : {};
+      const last = listening.get(type);
+      if (last && last[2]?.passive === options.passive) continue;
+      const listener = last?.[1] ?? heard(mounted, type);
+      if (last) node.removeEventListener(...last);
+      listening.set(type, [type, listener, options]);
+      node.addEventListener(type, listener, options);
     }
+  }
+
+  function heard(mounted: MountedElement<A>, type: string) {
+    return (event: Event) => {
+      // A form submits by its action alone, even when it is ignored.
+      if (type === "submit") event.preventDefault();
+      const handler = behind(mounted.node) ? undefined : mounted.on[type];
+      const action = typeof handler === "function"
+        ? handler(event as never)
+        : handler;
+      try {
+        if (action) claim(mounted, type, event);
+      } finally {
+        if (action) {
+          handled.add(event);
+          acted.add(mounted);
+          dispatch(action);
+        }
+        closeOutside(event);
+      }
+    };
   }
 
   // What the element owns, it takes from the browser before the action: the pointer, on

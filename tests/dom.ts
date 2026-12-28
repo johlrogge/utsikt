@@ -1,8 +1,9 @@
 // The part of the DOM that the reconciler uses, in memory. Like in a browser, taking a
 // node out of the document drops the focus inside it, even when it is put straight back,
 // and only a field, a button, a link or an element with a tabindex can have the focus.
-// `click`, `press` and `pointer` send an event up through the parents to the document. A
-// key has no default action here: Tab moves the focus only if a listener moves it.
+// `click`, `press`, `pointer` and `wheel` send an event up through the parents to the
+// document. A key has no default action here: Tab moves the focus only if a listener
+// moves it.
 
 import type {
   HostDocument,
@@ -15,7 +16,12 @@ import type {
 } from "../src/reconcile.ts";
 import type { Size } from "../src/view.ts";
 
-type Listeners = { type: string; listener: (event: Event) => void }[];
+/** A passive listener's `preventDefault` does nothing, as in a browser. */
+type Listeners = {
+  type: string;
+  listener: (event: Event) => void;
+  passive?: boolean;
+}[];
 
 class FakeNode implements HostNode {
   parent: FakeElement | null = null;
@@ -161,8 +167,20 @@ export class FakeElement extends FakeNode implements HostElement {
     this.attributes.delete(name);
   }
 
-  addEventListener(type: string, listener: (event: Event) => void): void {
-    this.listeners.push({ type, listener });
+  addEventListener(
+    type: string,
+    listener: (event: Event) => void,
+    options?: { passive?: true },
+  ): void {
+    this.listeners.push({ type, listener, passive: options?.passive ?? false });
+  }
+
+  /** As in a browser, the options don't matter: it is found by type and listener. */
+  removeEventListener(type: string, listener: (event: Event) => void): void {
+    const at = this.listeners.findIndex((l) =>
+      l.type === type && l.listener === listener
+    );
+    if (at >= 0) this.listeners.splice(at, 1);
   }
 
   insertBefore(node: FakeNode, before: FakeNode | null): void {
@@ -324,6 +342,18 @@ export class FakeElement extends FakeNode implements HostElement {
     return event;
   }
 
+  /** What a user does: turn a wheel, or scroll on a trackpad, over the element. */
+  wheel(init: WheelInit = {}): FakeEvent {
+    return this.doc.dispatch(this, "wheel", {
+      deltaX: 0,
+      deltaY: 0,
+      deltaMode: 0,
+      ctrlKey: false,
+      clientX: 0,
+      ...init,
+    });
+  }
+
   /** What a user does: click the element. The focus stays where it is. */
   click(): FakeEvent {
     return this.doc.dispatch(this, "click");
@@ -435,6 +465,11 @@ export type PointerInit = Partial<
     PointerEvent,
     "clientX" | "clientY" | "pointerId" | "pointerType" | "button" | "buttons"
   >
+>;
+
+/** What a wheel event tells, each with a default. */
+export type WheelInit = Partial<
+  Pick<WheelEvent, "deltaX" | "deltaY" | "deltaMode" | "ctrlKey" | "clientX">
 >;
 
 type Entry<K extends keyof HostObservers> = Parameters<
@@ -662,13 +697,14 @@ export class FakeDocument implements HostDocument {
     props: object = {},
   ): FakeEvent {
     let immediate = false;
+    let passive = false;
     const event: FakeEvent = {
       type,
       target,
       currentTarget: this,
       defaultPrevented: false,
       preventDefault() {
-        this.defaultPrevented = true;
+        if (!passive) this.defaultPrevented = true;
       },
       propagationStopped: false,
       stopPropagation() {
@@ -696,6 +732,7 @@ export class FakeDocument implements HostDocument {
       for (const l of [...listeners]) {
         if (immediate) break;
         if (l.type === type && listeners.includes(l)) {
+          passive = l.passive ?? false;
           l.listener(event as unknown as Event);
         }
       }

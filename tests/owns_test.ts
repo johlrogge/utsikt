@@ -1,13 +1,21 @@
 import assert from "node:assert/strict";
 import { renderer } from "../src/reconcile.ts";
-import { viewsOf } from "../src/view.ts";
+import { paint, viewsOf } from "../src/view.ts";
 import { FakeDocument } from "./dom.ts";
 
 type Action =
   | { type: "played" }
   | { type: "moved"; by: number }
   | { type: "closed" }
-  | { type: "opened" };
+  | { type: "opened" }
+  | {
+    type: "zoomed";
+    x: number;
+    y: number;
+    mode: number;
+    ctrl: boolean;
+    at: number;
+  };
 const h = viewsOf<Action>();
 
 function setup() {
@@ -219,6 +227,103 @@ Deno.test("owning the keys leaves the clicks, and the other way round", () => {
   assert.equal(doc.press(" ").defaultPrevented, false);
 });
 
+// The editor's zoomed view: a wheel with Control zooms, and one without gives null.
+const zoom = (e: WheelEvent): Action | null =>
+  e.ctrlKey
+    ? {
+      type: "zoomed",
+      x: e.deltaX,
+      y: e.deltaY,
+      mode: e.deltaMode,
+      ctrl: e.ctrlKey,
+      at: e.clientX,
+    }
+    : null;
+
+const strip = (owns?: readonly ("wheel" | "click")[]) =>
+  h("div", { owns, on: { wheel: zoom, click: { type: "opened" } } });
+
+// The element's listeners of the type, and whether each is passive.
+const wheels = (el: { listeners: { type: string; passive?: boolean }[] }) =>
+  el.listeners.filter((l) => l.type === "wheel").map((l) => l.passive);
+
+Deno.test("an owned wheel that gives an action stops its default, on a div and a canvas", () => {
+  const { root, actions, render } = setup();
+  render([
+    strip(["wheel"]),
+    h("canvas", {
+      paint: paint(() => {}, null),
+      owns: ["wheel"],
+      on: { wheel: zoom },
+    }),
+  ]);
+  for (const el of [root.all("div")[0]!, root.all("canvas")[0]!]) {
+    assert.deepEqual(wheels(el), [false], "not passive");
+    const event = el.wheel({ ctrlKey: true, deltaY: 3 });
+    assert.equal(event.defaultPrevented, true, "the page does not scroll");
+    assert.equal(event.propagationStopped, false, "the wheel still bubbles");
+  }
+  assert.equal(actions.length, 2);
+});
+
+Deno.test("an owned wheel that gives null keeps its default", () => {
+  const { root, actions, render } = setup();
+  render([strip(["wheel"])]);
+  assert.equal(
+    root.all("div")[0]!.wheel({ deltaY: 3 }).defaultPrevented,
+    false,
+  );
+  assert.deepEqual(actions, []);
+});
+
+Deno.test("an unowned wheel is heard by a passive listener, and keeps its default", () => {
+  const { root, actions, render } = setup();
+  render([strip()]);
+  const div = root.all("div")[0]!;
+  assert.deepEqual(wheels(div), [true]);
+  assert.equal(div.wheel({ ctrlKey: true }).defaultPrevented, false);
+  assert.equal(actions.length, 1, "the action still comes");
+});
+
+Deno.test("a wheel handler reads the deltas, the mode, Control and where it is", () => {
+  const { root, actions, render } = setup();
+  render([strip(["wheel"])]);
+  root.all("div")[0]!.wheel({
+    deltaX: 1,
+    deltaY: -2,
+    deltaMode: 1,
+    ctrlKey: true,
+    clientX: 40,
+  });
+  assert.deepEqual(actions, [
+    { type: "zoomed", x: 1, y: -2, mode: 1, ctrl: true, at: 40 },
+  ]);
+});
+
+Deno.test("owning the wheel in a later draw adds its listener again, not passive, and back", () => {
+  const { root, actions, render } = setup();
+  render([strip(["click"])]);
+  const div = root.all("div")[0]!;
+  const click = div.listeners.find((l) => l.type === "click");
+  const passives = (owns: readonly ("wheel" | "click")[]) => {
+    render([strip(owns)]);
+    return {
+      wheel: wheels(div),
+      prevented: div.wheel({ ctrlKey: true }).defaultPrevented,
+    };
+  };
+  assert.deepEqual(passives(["click", "wheel"]), {
+    wheel: [false],
+    prevented: true,
+  });
+  assert.deepEqual(passives(["wheel"]), { wheel: [false], prevented: true });
+  assert.deepEqual(passives([]), { wheel: [true], prevented: false });
+  assert.equal(actions.length, 3, "one action per wheel, from one listener");
+  const clicks = div.listeners.filter((l) => l.type === "click");
+  assert.deepEqual(clicks, [click], "the click's listener stays as it was");
+  assert.equal(click!.passive, false);
+});
+
 // Checked by `deno check`: each line stops compiling if the types get looser.
 export function ownsPerTag(): void {
   // @ts-expect-error a button gives no keydown
@@ -233,6 +338,12 @@ export function ownsPerTag(): void {
   h("p", { owns: [] });
   // @ts-expect-error an element owns only keydown and click
   h("div", { owns: ["pointerdown"] });
+  // @ts-expect-error a button gives no wheel
+  h("button", { type: "button", owns: ["wheel"] });
+  // @ts-expect-error a row gives no wheel
+  h("li", { owns: ["wheel"] });
+  // @ts-expect-error a button hears no wheel
+  h("button", { type: "button", on: { wheel: () => null } });
   // @ts-expect-error an element owns events, not "own"
   h("div", { owns: "own" });
 }
