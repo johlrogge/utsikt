@@ -426,6 +426,12 @@ Deno.test("a data attribute reaches the node", () => {
   assert.equal(root.all("div")[0]!.getAttribute("data-state"), "open");
 });
 
+Deno.test("a key in a keymap is drawn as kbd", () => {
+  const { root, render } = setup();
+  render([h("p", {}, h("kbd", {}, "Space"), " plays")]);
+  assert.equal(root.all("kbd")[0]!.text, "Space");
+});
+
 Deno.test("an icon is SVG, and the tags beside it are like the root", () => {
   const { doc } = setup();
   const root = doc.createElementNS("urn:root", "main");
