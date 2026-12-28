@@ -21,6 +21,7 @@ export const toggles = {
   required: "optional",
   multiple: "single",
   open: "closed",
+  selected: "unselected",
 } as const;
 
 type Toggle<N extends keyof typeof toggles> = N | (typeof toggles)[N];
@@ -64,7 +65,7 @@ interface Tags extends SvgTags {
       "aria-valuemin"?: number;
       "aria-valuemax"?: number;
     };
-    events: Row["events"];
+    events: Row["events"] | "wheel";
   };
   header: Plain;
   section: { attrs: { tabindex?: "-1" }; events: never };
@@ -84,6 +85,7 @@ interface Tags extends SvgTags {
   i: Plain;
   strong: Plain;
   code: Plain;
+  kbd: Plain;
   pre: Plain;
   blockquote: Plain;
   hr: Plain;
@@ -126,7 +128,15 @@ interface Tags extends SvgTags {
     events: "input" | "keydown" | "change" | "blur";
   };
   datalist: Plain;
-  option: { attrs: { value: string }; events: never };
+  /** Its choice is the state's: the option marked `selected`, or else the first. */
+  select: {
+    attrs: { name?: string; disabled?: Toggle<"disabled"> };
+    events: "change";
+  };
+  option: {
+    attrs: { value: string; selected?: Toggle<"selected"> };
+    events: never;
+  };
   textarea: {
     attrs: {
       name: string;
@@ -138,7 +148,7 @@ interface Tags extends SvgTags {
     events: "input" | "keydown" | "blur";
   };
   /** The page draws it, with `paint`; the renderer owns its `width` and `height`. */
-  canvas: { attrs: { paint: Paint }; events: Pointer | "click" };
+  canvas: { attrs: { paint: Paint }; events: Pointer | "click" | "wheel" };
   button: {
     attrs: {
       type: "button" | "submit";
@@ -386,10 +396,10 @@ type Capturing = Giving<"pointerdown">;
 
 /**
  * The events an element can own. An owned one whose handler gives an action stops its
- * default, such as Space scrolling the page or a link following; one that gives `null`
- * leaves it. The event still bubbles.
+ * default, such as Space or a wheel scrolling the page, or a link following; one that
+ * gives `null` leaves it. The event still bubbles.
  */
-export type Owned = "keydown" | "click";
+export type Owned = "keydown" | "click" | "wheel";
 
 /** The tags that can be an overlay, a row such as the one being dragged among them. */
 type Overlaid = "div" | "section" | "li";

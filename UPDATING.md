@@ -55,6 +55,17 @@ Changes are made in utsikt and come with a release. If the project's `CLAUDE.md`
 
 ## Releases
 
+### v0.31.0
+
+- **Changed:**
+  - A select (#67): `select` takes `name`, `disabled` and `change`; its `option`s take `selected: "selected" | "unselected"`. The choice follows the state, as a text field's value does: each draw chooses the option marked `selected` (the last one, if several are), or else the first. A change the state refuses is set back; a handler that gives `null` records nothing, and the next draw writes the state's choice. See Forms in `README.md`.
+  - A wheel an element owns (#66): `div` and `canvas` take `wheel`, and `owns` takes `"wheel"`. Owned, a wheel whose handler gives an action stops the page from scrolling; unowned, the listener is passive, so it can't. See "Keys and clicks an element owns".
+  - A `kbd` tag (#68).
+  - The site (#65): what utsikt owns, a demo of ten thousand rows, Getting started read from the README.
+- **Breaks:**
+  - `tests/dom.ts`: an element listener records its options; a passive one's `preventDefault` does nothing, as in a browser; `removeEventListener` removes it. A select's `value` follows its options, and `choose(value)` picks one as a user does. `wheel(init)` sends a wheel event.
+- **In your code:** a hand-made `wheel` listener or a `select` drawn outside utsikt can become `on: { wheel }` with `owns: ["wheel"]`, and `h("select", ...)`.
+
 ### v0.30.0
 
 - **Changed:** the text field takes `inputmode: "decimal" | "numeric"` and `maxlength` as a number (#64).
