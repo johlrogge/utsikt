@@ -77,7 +77,13 @@ export interface HostTarget {
   ): void;
 }
 
-type Listening = { readonly capture?: true; readonly passive?: true };
+export type Listening = { readonly capture?: true; readonly passive?: true };
+
+/**
+ * The events whose default is a scroll, which a passive listener lets the browser start
+ * at once. Their listener is passive unless the element owns the event.
+ */
+const scrollEvents: ReadonlySet<string> = new Set<Owned>(["wheel"]);
 
 /**
  * For `watch.viewport` and `autoscroll`: the window's height, scroll and resize; for
@@ -730,8 +736,8 @@ export function renderer<A extends Tagged>(
 
   // One listener per node and event type. It looks the handler up when the event comes,
   // so it always uses the latest view. A browser decides when a listener is added
-  // whether it may stop a wheel's default, so the wheel's is passive unless owned, and
-  // added again when that changes.
+  // whether it may stop a scroll, so a scrolling event's is passive unless owned, and
+  // added again when that changes, even while the view gives no handler for it.
   function patchEvents(
     mounted: MountedElement<A>,
     on: Element<A>["on"],
@@ -739,10 +745,9 @@ export function renderer<A extends Tagged>(
   ): void {
     mounted.on = on;
     const { node, listening } = mounted;
-    for (const type of Object.keys(on)) {
-      const options: Listening = type === "wheel" && !owns?.includes("wheel")
-        ? { passive: true }
-        : {};
+    for (const type of new Set([...Object.keys(on), ...listening.keys()])) {
+      const passive = scrollEvents.has(type) && !owns?.includes(type as Owned);
+      const options: Listening = passive ? { passive } : {};
       const last = listening.get(type);
       if (last && last[2]?.passive === options.passive) continue;
       const listener = last?.[1] ?? heard(mounted, type);

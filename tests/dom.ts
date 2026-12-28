@@ -13,6 +13,7 @@ import type {
   HostObservers,
   HostText,
   HostViewport,
+  Listening,
 } from "../src/reconcile.ts";
 import type { Size } from "../src/view.ts";
 
@@ -21,6 +22,7 @@ type Listeners = {
   type: string;
   listener: (event: Event) => void;
   passive?: boolean;
+  capture?: boolean;
 }[];
 
 class FakeNode implements HostNode {
@@ -167,18 +169,25 @@ export class FakeElement extends FakeNode implements HostElement {
     this.attributes.delete(name);
   }
 
+  /** The renderer adds no capturing listener to an element: all hear the bubbling. */
   addEventListener(
     type: string,
     listener: (event: Event) => void,
-    options?: { passive?: true },
+    options: Listening = {},
   ): void {
-    this.listeners.push({ type, listener, passive: options?.passive ?? false });
+    const { passive = false, capture = false } = options;
+    this.listeners.push({ type, listener, passive, capture });
   }
 
-  /** As in a browser, the options don't matter: it is found by type and listener. */
-  removeEventListener(type: string, listener: (event: Event) => void): void {
+  /** As in a browser, found by type, listener and capture; `passive` doesn't matter. */
+  removeEventListener(
+    type: string,
+    listener: (event: Event) => void,
+    options: Listening = {},
+  ): void {
+    const capture = options.capture ?? false;
     const at = this.listeners.findIndex((l) =>
-      l.type === type && l.listener === listener
+      l.type === type && l.listener === listener && l.capture === capture
     );
     if (at >= 0) this.listeners.splice(at, 1);
   }

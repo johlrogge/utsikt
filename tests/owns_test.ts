@@ -324,6 +324,27 @@ Deno.test("owning the wheel in a later draw adds its listener again, not passive
   assert.equal(click!.passive, false);
 });
 
+Deno.test("a wheel listener follows owns even in a draw that gives no wheel handler", () => {
+  const { root, actions, render } = setup();
+  const draw = (wheel: boolean, owns: readonly "wheel"[]) => {
+    render([h("div", { owns, on: wheel ? { wheel: zoom } : {} })]);
+    const div = root.all("div")[0]!;
+    return {
+      wheel: wheels(div),
+      prevented: div.wheel({ ctrlKey: true }).defaultPrevented,
+    };
+  };
+  assert.deepEqual(draw(true, ["wheel"]), { wheel: [false], prevented: true });
+  assert.deepEqual(draw(false, []), { wheel: [true], prevented: false });
+  assert.deepEqual(draw(false, ["wheel"]), {
+    wheel: [false],
+    prevented: false,
+  });
+  assert.deepEqual(draw(true, []), { wheel: [true], prevented: false });
+  assert.deepEqual(draw(true, ["wheel"]), { wheel: [false], prevented: true });
+  assert.equal(actions.length, 3, "only the draws with a handler act");
+});
+
 // Checked by `deno check`: each line stops compiling if the types get looser.
 export function ownsPerTag(): void {
   // @ts-expect-error a button gives no keydown
