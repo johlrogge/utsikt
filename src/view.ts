@@ -84,6 +84,7 @@ interface Tags extends SvgTags {
   i: Plain;
   strong: Plain;
   code: Plain;
+  kbd: Plain;
   pre: Plain;
   blockquote: Plain;
   hr: Plain;
