@@ -1,5 +1,5 @@
 ---
-status: doing
+status: done
 roadmap: console
 ---
 
@@ -17,3 +17,10 @@ From MDMA (question 1662, item 2, quoted): "A `select` tag (name?, disabled?, pl
 ## Done when
 
 - A select's choice is the state's in every draw and after a refused change, tested.
+
+## Cost
+
+- src: +22 lines net (src/view.ts +10 −1, src/reconcile.ts +15 −2): the `select` tag and `option`'s `selected` toggle (off word `"unselected"`); one function `choice` that gives a select's drawn attributes a `value`, the option marked `selected` or else the first. As an attribute, the existing `acted` restore sets a refused choice back, with no branch of its own.
+- A handler that gives `null` is ignored, as on a text field: the choice stays as the user left it until a draw writes the state's.
+- tests/dom.ts: a select's `value` follows its options (the chosen one while it is a child, else the first marked `selected`, else the first), and `choose(value)` does what a user does. tests/select_test.ts: 6 tests.
+- README Forms: a paragraph and an example.

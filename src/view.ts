@@ -21,6 +21,7 @@ export const toggles = {
   required: "optional",
   multiple: "single",
   open: "closed",
+  selected: "unselected",
 } as const;
 
 type Toggle<N extends keyof typeof toggles> = N | (typeof toggles)[N];
@@ -126,7 +127,15 @@ interface Tags extends SvgTags {
     events: "input" | "keydown" | "change" | "blur";
   };
   datalist: Plain;
-  option: { attrs: { value: string }; events: never };
+  /** Its choice is the state's: the option marked `selected`, or else the first. */
+  select: {
+    attrs: { name?: string; disabled?: Toggle<"disabled"> };
+    events: "change";
+  };
+  option: {
+    attrs: { value: string; selected?: Toggle<"selected"> };
+    events: never;
+  };
   textarea: {
     attrs: {
       name: string;

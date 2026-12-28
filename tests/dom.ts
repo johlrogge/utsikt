@@ -102,8 +102,12 @@ export class FakeElement extends FakeNode implements HostElement {
     super();
   }
 
-  /** An option keeps its value as an attribute, and without one its text is the value. */
+  /**
+   * An option keeps its value as an attribute, and without one its text is the value. A
+   * select's value is that of its chosen option.
+   */
   get value(): string {
+    if (this.tag === "select") return this.#option()?.value ?? "";
     return this.tag === "option"
       ? this.getAttribute("value") ?? this.text
       : this.#value;
@@ -116,8 +120,37 @@ export class FakeElement extends FakeNode implements HostElement {
       );
     }
     if (this.tag === "option") this.setAttribute("value", value);
+    else if (this.tag === "select") this.#choose(value);
     else this.#value = value;
     this.valueWrites++;
+  }
+
+  /** The option that the page or the user chose last, while it is one of the select's. */
+  #chosen: FakeElement | undefined;
+
+  // As in a browser: the chosen option, or else the first one marked `selected`, or else
+  // the first. A value that no option has chooses none here, and so the default.
+  #option(): FakeElement | undefined {
+    const options = this.children.filter((child): child is FakeElement =>
+      child instanceof FakeElement && child.tag === "option"
+    );
+    return options.find((option) => option === this.#chosen) ??
+      options.find((option) => option.attributes.has("selected")) ??
+      options[0];
+  }
+
+  #choose(value: string): void {
+    this.#chosen = this.children.find((child): child is FakeElement =>
+      child instanceof FakeElement && child.tag === "option" &&
+      child.value === value
+    );
+  }
+
+  /** What a user does: pick an option of a select, which tells with `change`. */
+  choose(value: string): void {
+    this.#choose(value);
+    this.fire("input");
+    this.fire("change");
   }
 
   /** As in a browser, the property reflects the `inert` attribute. */
