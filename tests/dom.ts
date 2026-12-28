@@ -110,8 +110,12 @@ export class FakeElement extends FakeNode implements HostElement {
     super();
   }
 
-  /** An option keeps its value as an attribute, and without one its text is the value. */
+  /**
+   * An option keeps its value as an attribute, and without one its text is the value. A
+   * select's value is that of its chosen option.
+   */
   get value(): string {
+    if (this.tag === "select") return this.#option()?.value ?? "";
     return this.tag === "option"
       ? this.getAttribute("value") ?? this.text
       : this.#value;
@@ -124,8 +128,44 @@ export class FakeElement extends FakeNode implements HostElement {
       );
     }
     if (this.tag === "option") this.setAttribute("value", value);
+    else if (this.tag === "select") this.#choose(value);
     else this.#value = value;
     this.valueWrites++;
+  }
+
+  /**
+   * The option that the page or the user chose last, or `null` for a value that no
+   * option has, which leaves nothing selected; `undefined` before any choice.
+   */
+  #chosen: FakeElement | null | undefined;
+
+  // As in a browser: the chosen option while it is still one of the select's. Before a
+  // choice, or once the chosen option is removed, HTML's reset: the last option with the
+  // `selected` attribute, or else the first that is not disabled.
+  #option(): FakeElement | undefined {
+    const options = this.#options();
+    if (this.#chosen === null) return undefined;
+    if (this.#chosen && options.includes(this.#chosen)) return this.#chosen;
+    return options.findLast((option) => option.attributes.has("selected")) ??
+      options.find((option) => !option.attributes.has("disabled"));
+  }
+
+  #options(): FakeElement[] {
+    return this.children.filter((child): child is FakeElement =>
+      child instanceof FakeElement && child.tag === "option"
+    );
+  }
+
+  #choose(value: string): void {
+    this.#chosen = this.#options().find((option) => option.value === value) ??
+      null;
+  }
+
+  /** What a user does: pick an option of a select, which tells with `change`. */
+  choose(value: string): void {
+    this.#choose(value);
+    this.fire("input");
+    this.fire("change");
   }
 
   /** As in a browser, the property reflects the `inert` attribute. */

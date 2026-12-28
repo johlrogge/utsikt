@@ -200,13 +200,25 @@ h(
 
 A field shows the `value` of the state. Each draw writes the attributes it last drew back to every element whose event gave an action since, in a row that `memo` skipped too, so an update that returns the state it was given refuses the keystroke, a `change` or a `details` toggle. An event whose handler gives `null` is ignored, and its field is left as the user has it, as during a composition, until a draw writes the field; so is a field drawn without a `value`.
 
-An attribute that is on or off takes two words, never `true` and `false`: its own name for on, and a word for off. `disabled` is `"disabled"` or `"enabled"`, `readonly` is `"readonly"` or `"editable"`, `required` is `"required"` or `"optional"`, `multiple` is `"multiple"` or `"single"`, and `open` on `details` is `"open"` or `"closed"`.
+An attribute that is on or off takes two words, never `true` and `false`: its own name for on, and a word for off. `disabled` is `"disabled"` or `"enabled"`, `readonly` is `"readonly"` or `"editable"`, `required` is `"required"` or `"optional"`, `multiple` is `"multiple"` or `"single"`, `selected` on an `option` is `"selected"` or `"unselected"`, and `open` on `details` is `"open"` or `"closed"`.
 
 `aria-current` on a link or a button, as the open playlist in a rail, is `"page"`, `"location"` or `"true"`, never `"false"`: left out, it is absent, which is what `false` means in ARIA.
 
 A field or a button that the view marks with `focus: "on-create"` takes the focus when a draw creates it, and with `"select-on-create"` its text is selected too, as for a "Restore as…" field that opens with the old name in it. It takes the focus without the browser's scroll, with `preventScroll`, and is then scrolled into view to the nearest edge, so a field already in view stays where it is. A draw that keeps it leaves the focus alone, and if one draw creates several, the last one has it. One behind an open modal doesn't take the focus. Text fields give `blur` when the focus leaves them, which may be during a draw that moves the focus; a field that a draw removes gives none in `tests/dom.ts`, while a browser may give one in the middle of the draw, so a host should draw after `dispatch` returns, as `start()` does, not inside it. Each draw moves the focus at most once: to the last element in document order that asks for it, with `on-create` or with a new token (see [Focus from the state](#focus-from-state)), never one behind an open modal; else to a new overlay's first one; else back after a removal, to the nearest element that can have it, with `preventScroll`, so that a windowed list that drops the focused row doesn't scroll the page away. An element that can't have the focus, such as a `div` without `tabindex`, is skipped, and the next rule applies.
 
 A text field's `type` is `"text"`, the default, `"password"` or `"search"`, with the same `value` and `input`. The browser's clear button in a search field gives `input` with an empty value. `inputmode` is `"decimal"` or `"numeric"`, for the keyboard a phone shows, and `maxlength` is a number, as for a BPM field.
+
+A `select` takes `name`, `disabled` and a `change` event, whose `currentTarget.value` is the chosen option's `value`. Its choice is the state's, as a field's text is: after a draw patches its options, the renderer sets its `value` to the option marked `selected`, or with none marked to the first, as a browser does. A choice the update refuses is set back by the next draw, through the same path as a refused keystroke:
+
+```ts
+h(
+  "select",
+  { name: "profile", on: { change: (e) => ({ type: "picked", profile: e.currentTarget.value }) } },
+  profiles.map((p) =>
+    h("option", { key: p, value: p, selected: p === s.profile ? "selected" : "unselected" }, p)
+  ),
+);
+```
 
 A file field has no `value`, since browsers throw on writing one. To clear its choice after a save, change its `key`, here a count of uploads in the state: the field is made anew.
 
