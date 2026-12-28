@@ -1,5 +1,5 @@
 ---
-status: open
+status: doing
 roadmap: console
 ---
 
@@ -7,7 +7,7 @@ roadmap: console
 
 From MDMA (question 1662, item 1, quoted): "A `wheel` event on `div` and `canvas`, ownable: with `owns: ["wheel"]` the listener is non-passive and an action given calls `preventDefault`; unowned it stays passive. The handler reads deltaX, deltaY, deltaMode, ctrlKey and clientX. Users: the overview strip and the editor's zoomed view (wheel and trackpad scrolling that must not scroll the page)." For MDMA #262 S2.
 
-## Plan, waiting on the operator's OK
+## Plan (the operator: yes, all three, release v0.31.0, question 1664)
 
 - `div` and `canvas` take a `wheel` event (a `WheelEvent`), and `Owned` takes `"wheel"`: the same rule as `keydown` and `click`, so `claim` needs nothing new.
 - The one new thing: a browser lets a listener stop a wheel's default only if it was added as not passive, and decides that when it is added. So the renderer adds the `wheel` listener passive unless the element owns `"wheel"`, and adds it again when that changes between draws. One place, where the listeners are added; no other event changes.

@@ -1,5 +1,5 @@
 ---
-status: open
+status: doing
 roadmap: console
 ---
 
@@ -7,7 +7,7 @@ roadmap: console
 
 From MDMA (question 1662, item 2, quoted): "A `select` tag (name?, disabled?, plus the common attributes), with `option` taking `selected` (a toggle), and a `change` event whose currentTarget.value is the choice. The renderer keeps the choice in step with `selected` after patching the options. Users: the waveform profile picker (9 profiles), and Recordings' Preset and Level." It blocks two of MDMA's slices (#262 S2).
 
-## Plan, waiting on the operator's OK
+## Plan (the operator: yes, all three, release v0.31.0, question 1664)
 
 - `select` takes `name?`, `disabled?` and `change`; its children are `option`s. `option` takes `selected?: Toggle<"selected">`.
 - The choice follows the state, as a text field's value does: after a draw patches a select's options, the renderer sets the chosen option from `selected` (the attribute only gives the browser's default). A `change` the state refuses, a handler that gives `null` or a state that keeps the old choice, is set back, through the same `acted` path that restores a refused text field.
